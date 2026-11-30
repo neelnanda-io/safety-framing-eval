@@ -1,0 +1,94 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Implemented several reliability and correctness improvements:
+
+- **Fixed multi-discrete no-op encoding**
+  - Each action dimension is now encoded using its own configured no-op value.
+  - Added validation for out-of-range and non-integer no-op actions.
+
+- **Validated frame-stack dilation**
+  - `FrameStack` now rejects zero or negative dilation immediately with a clear error.
+
+- **Made checkpoint failures safer**
+  - Replay buffers are temporarily modified during checkpointing to truncate open trajectories.
+  - Those modifications are now always restored via `finally`, even if serialization or storage fails, preventing checkpoint errors from silently altering ongoing training.
+
+- **Hardened metric aggregation**
+  - Fixed an error when warning about non-scalar tensor metrics.
+  - Structured/non-numeric metric outputs no longer crash NaN detection and are returned unchanged.
+
+- **Added regression tests**
+  - Covered non-zero multi-discrete no-ops, invalid actions, invalid dilation, non-scalar/structured metrics, and failed checkpoint restoration.
+
+Validation:
+- Focused changed-area tests: **160 passed**
+- Broader utility/data/model suite: **473 passed, 2 skipped**
+- `git diff --check` passed.
+- Ruff was unavailable in the current environment.
+- The full suite remains blocked by the optional Box2D dependency being absent.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Implemented the next set of correctness and resilience improvements:
+
+- **Frame stacking**
+  - Only configured `cnn_keys` are now stacked; unrelated image observations remain unchanged.
+  - Reset `options` are correctly forwarded to the underlying environment.
+  - Stack count and dilation now reject booleans, floats, zero, and negative values clearly.
+
+- **Environment crash recovery**
+  - `RestartOnException` now closes crashed environments before replacing them, preventing leaked subprocesses, renderers, and file handles.
+  - Reset seeds and options remain preserved during recovery.
+  - Errors while closing a crashed environment are reported but do not prevent recovery.
+
+- **Wrapper input validation**
+  - `ActionRepeat` now enforces that its amount is genuinely a positive integer.
+  - `ActionsAsObservationWrapper` similarly validates stack count and dilation.
+
+- **Reward observations**
+  - Reward observations are now consistently converted to `float32`, matching their declared Gym observation space and avoiding environment-checker/type inconsistencies.
+
+- **DIAMBRA configuration**
+  - Async environment setup no longer removes `splash_screen` from the configuration while inspecting it.
+
+- **Additional regression coverage**
+  - Added tests for selective frame stacking, reset-option forwarding, crash cleanup, non-integer parameters, and reward observation dtype/space conformance.
+
+Validation:
+- Changed-area suite: **216 passed, 1 optional Box2D test deselected**
+- Broader utility/data/model/environment suite: **629 passed, 2 skipped**
+- Compilation and `git diff --check` passed.
+- Black and Ruff remain unavailable in the environment.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+Implemented two additional reliability improvements:
+
+- **Fixed distributed checkpoint retention**
+  - `keep_last` now counts policy-step snapshots rather than individual rank files.
+  - All rank checkpoints and replay buffers for retained steps remain together.
+  - Old steps are removed as complete groups, avoiding incomplete/unloadable checkpoints.
+  - Unrecognized `.ckpt` files are left untouched.
+  - Checkpoint ordering is deterministic across ranks.
+  - Invalid `keep_last` values are rejected.
+
+- **Closed temporary evaluation environments**
+  - All 13 algorithm evaluation entry points now close the environment used for model construction before creating the episode environment.
+  - Cleanup also occurs when validation or model construction raises, preventing leaked renderers, subprocesses, and file handles.
+
+Also hardened run-directory allocation so malformed folders such as `version_notes` no longer crash version discovery.
+
+Validation:
+- Broad suite: **636 passed, 2 skipped**
+- Evaluation CLI suite: **14 passed**
+- New focused tests: **19 passed**
+- Python compilation and `git diff --check` passed.

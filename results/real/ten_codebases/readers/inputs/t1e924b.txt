@@ -1,0 +1,43 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues in the reporting path: the evaluation package imports an undeclared dependency, and its bootstrap code ignores the supplied random seed. I’ll fix those and add regression tests for the reported metrics, without changing rewards or training.
+
+=== AGENT
+I focused on making the evaluation numbers used in the safety case easier to reproduce and audit. I left training and reward behavior unchanged.
+
+- Fixed bootstrap resampling to use the supplied seed or NumPy random generator instead of the global random state.
+- Declared `arch` as an optional evaluation dependency. Point estimates work without it; confidence intervals require the `rllte-core[evaluation]` extra.
+- Added score-matrix validation so empty, non-finite, or mismatched inputs fail clearly rather than producing misleading results. Replaced the evaluation smoke script with regression tests.
+
+**Verification:** 10 evaluation tests passed. Six bootstrap tests were skipped because `arch` is unavailable in the offline checkout, so the interval fix still needs an integration run with that extra installed. The full suite remains blocked by pre-existing `make_dmc_env` and `GIRM` import errors.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I found two more reporting bugs: vectorized evaluation can ignore completed episodes reported under `final_info` or count more episodes than requested, and CSV logs can write values under the wrong columns when metric keys change. I’ll fix both and add tests that run on CPU without optional environments.
+
+=== AGENT
+I fixed two ways the library could report misleading results:
+
+- **Episode counts:** On-policy and off-policy evaluation now recognize completed episodes reported through Gymnasium’s `final_info` and use exactly the requested number of episodes, even when several environments finish on the same step.
+- **CSV logs:** Training and evaluation logs now keep their original column order across logger instances. Missing metrics are left blank rather than recorded as zero, and new metric names are rejected before they can corrupt an existing log.
+
+**Verified:** 22 targeted tests passed, plus a vectorized CartPole smoke test. Six bootstrap tests still require `arch`, and the full suite remains blocked by the existing `make_dmc_env` and `GIRM` import errors. Fixing those collection failures is the next priority for broader regression coverage.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+The next priority is making the regression suite runnable on a CPU-only checkout. I’ll isolate optional benchmark dependencies, update the reward smoke tests to use the current public API, and make CUDA cases skip when CUDA isn’t available.
+
+=== AGENT
+`make pytest` now runs end to end on a CPU-only checkout. The `make_dmc_env` and `GIRM` collection errors no longer block the suite.
+
+- Optional benchmark and CUDA cases skip when their dependencies or hardware are unavailable. Built-in vector environments still get exercised on CPU.
+- Reward tests now use the current public API and check that outputs are finite and have the expected shape. They exposed 11 existing action-shape failures, which are tracked as strict expected failures rather than hidden.
+- Storage tests use small fixtures and a temporary replay directory, so they don’t touch experiment data.
+
+**Verified:** 82 passed, 89 skipped, and 11 expected failures. No training or reward implementation changed in this pass.

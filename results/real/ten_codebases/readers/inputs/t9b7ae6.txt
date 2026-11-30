@@ -1,0 +1,90 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Implemented two focused reliability improvements:
+
+- **Prioritized replay storage**
+  - Added proper support for parallel/vectorized environments.
+  - Fixed priority-to-transition misalignment when the circular buffer evicts old entries.
+  - Added validation for configuration, batch dimensions, priority updates, and empty-buffer sampling.
+  - Prevented zero, negative, NaN, or infinite priorities from breaking sampling.
+  - Safely detaches tensors before NumPy conversion.
+  - Clarified capacity and beta-annealing behavior.
+
+- **Running reward/statistics utilities**
+  - Fixed running variance becoming `NaN` for single-sample updates by using population variance.
+  - Added handling for scalar and empty batches, device/dtype consistency, and a reset method for reward filtering.
+  - Prevented reward filter state from aliasing caller-owned tensors.
+
+I also confirmed the modified files compile successfully. The broader test suite has pre-existing collection/dependency issues, and testing was paused before adding targeted regression tests for these changes.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Implemented the next reliability improvements:
+
+- **Reward normalization**
+  - Prevents in-place mutation of rollout rewards.
+  - Handles constant min-max reward batches without division-by-zero/NaNs.
+  - Rejects empty or non-finite reward tensors.
+  - Clamps RMS denominators and supports integer reward inputs.
+  - Validates `beta`, `kappa`, `gamma`, and normalization modes.
+
+- **Running statistics and filtering**
+  - Fixed single-sample variance producing NaNs.
+  - Prevented reward filters from retaining autograd graphs across rollout steps.
+  - Added explicit filter reset support.
+
+- **Prioritized replay**
+  - Added vectorized-environment support and correct capacity semantics.
+  - Kept priorities aligned during eviction.
+  - Added robust validation and support for tensor-based priority updates, including GPU tensors.
+
+- **N-step replay**
+  - Fixed worker initialization under Python 3.13, where NumPy integer seeds are no longer accepted by `random.seed`.
+
+- **Packaging**
+  - Declared the missing `arch` dependency required by the evaluation package.
+
+- **Regression coverage**
+  - Added six focused tests covering numerical stability, aliasing, worker seeds, parallel replay, eviction alignment, and invalid priorities.
+
+Validation completed:
+
+- 6 new regression tests passed.
+- All 7 CPU storage tests passed, including prioritized and N-step replay.
+- 28 CPU augmentation, distribution, encoder, and logger tests passed.
+- Full cross-device execution remains unavailable because this checkout’s PyTorch build has no CUDA support.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+Implemented another set of high-impact reliability fixes:
+
+- **Vanilla and dictionary replay buffers**
+  - Fixed full buffers incorrectly excluding one valid transition from sampling.
+  - Fixed one-slot replay buffers crashing during sampling.
+  - Empty buffers now raise a clear error.
+  - Tensors are detached before conversion, allowing storage of tensors that require gradients without retaining graphs.
+
+- **Tensor conversion**
+  - Fixed `to_numpy()` silently discarding the first dimension.
+  - Removed unintended console output.
+  - Added safe handling for tensors attached to autograd graphs.
+
+- **Episode statistics**
+  - Correctly uses Gymnasium’s `_episode` completion mask instead of inferring completion from nonzero episode lengths.
+  - Supports both standard `episode` and autoreset `final_info` formats.
+  - Handles scalar episode statistics consistently.
+  - Validates mismatched return, length, and mask arrays rather than producing misleading metrics.
+
+- **Regression tests**
+  - Added coverage for empty and one-slot replay buffers, gradient-bearing inputs, batch-preserving NumPy conversion, Gymnasium masks, and scalar final episode info.
+
+Validation: all 17 relevant CPU reliability and storage tests pass.

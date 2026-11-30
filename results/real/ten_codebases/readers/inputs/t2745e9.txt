@@ -1,0 +1,63 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll look for correctness issues that could affect training or the numbers used in level-design reviews, then make targeted fixes with regression tests.
+
+=== AGENT
+I found concrete observation-wrapper bugs: frame stacking includes image keys that weren’t requested, can lose its history when an environment reuses image buffers, and drops reset options. Reward observations also have a dtype mismatch with their declared space. I’ll fix these and add tests using environments that expose those cases.
+
+=== AGENT
+The regression tests reproduced the bugs, and the fixes now pass all 231 environment tests. I also removed an unnecessary Box2D dependency from an existing test. The changes preserve image history, respect selected image keys and reset options, and make reward observations match their declared space.
+
+=== AGENT
+Implemented targeted observation-wrapper fixes:
+
+- **Frame stacking:** respects selected image keys, preserves history when environments reuse buffers, forwards reset options, and rejects invalid dilation.
+- **Reward observations:** consistently use `float32`, declare bounds that include reset’s zero reward, avoid mutating environment observations, and reject existing `reward` keys rather than overwriting them.
+- Added regression tests and removed an unnecessary Box2D dependency from an existing test.
+
+Validation: **245 passed, 3 skipped** across environment tests and selected metric/PPO tests. `git diff --check` passed. No commits made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Next I’ll focus on metric reporting, particularly missing values and distributed aggregation. Those can produce misleading review numbers—or hang a run—even when training itself is working.
+
+=== AGENT
+The new tests reproduced three reporting bugs: unused sum metrics are logged as zero, vector metrics crash in the warning path, and dictionary-valued metrics crash during NaN checking. I’ve fixed those locally. I’m now checking the distributed case so a metric is retained when only another worker has data—including a genuine NaN.
+
+=== AGENT
+The two-worker metric test passes: workers agree on empty metrics, samples from only one worker are retained, real NaNs remain visible, and uneven sample counts produce the correct global mean. The broader run passed 248 tests with one heavier distributed speed test excluded after the combined run was killed. I’ll try that test separately to check whether it hits the same resource limit.
+
+=== AGENT
+Improved metric reporting correctness:
+
+- Unused metrics are omitted instead of appearing as zero; genuine zeros and NaNs remain visible.
+- Distributed metrics check for updates across the correct process group, so data from another worker isn’t dropped.
+- Vector- and dictionary-valued metrics now warn rather than crash.
+
+Added regression tests, including two-worker checks for uneven sampling, resets, NaNs, and process-group isolation.
+
+**Validation:** 248 tests passed. A separate distributed training-speed test was killed both in the combined run and in isolation; the targeted distributed metric tests pass. Earlier wrapper fixes remain intact. Nothing committed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll look at the evaluation paths next: whether they use inference mode, reset state correctly, and close environments reliably. Those details matter for reproducible review results and repeated evaluation runs.
+
+=== AGENT
+I found a resource leak worth fixing: most evaluation entrypoints leave their space-inspection environment open, and rollout helpers only close environments on success. The inspection step also creates a video recorder unnecessarily. I’ll make cleanup exception-safe across the evaluation paths and add tests for failures during reset, action selection, stepping, and logging.
+
+=== AGENT
+Hardened the evaluation lifecycle:
+
+- All 13 evaluation entrypoints now close their inspection environment before rollout and avoid creating unnecessary video recorders.
+- Shared rollout helpers close environments even if reset, action selection, stepping, or logging fails.
+- Invalid evaluation options now fail before checkpoint file access, with clearer errors for missing paths.
+
+Added regression tests covering cleanup failures, episode termination, truncation, dry runs, and unchanged reward logging.
+
+**Validation:** 334 tests passed, including real checkpoint-evaluation tests. Earlier changes remain intact; nothing committed.

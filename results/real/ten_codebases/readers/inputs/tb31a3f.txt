@@ -1,0 +1,47 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two evaluation issues worth fixing first: the standard single-agent test loops update observation-normalization statistics and can return more episodes than requested. I’ll fix those and check that benchmark summaries point to the checkpoint that actually earned the reported score.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+I focused on making single-agent evaluation and benchmark results easier to trust.
+
+- **Evaluation:** The standard on-policy and off-policy agents now use frozen training normalization statistics during testing and return exactly the requested number of episode scores, even when several environments finish on the same step. This change covers the PyTorch, TensorFlow, and MindSpore implementations.
+- **Benchmarks:** The runner now evaluates after the final partial training interval and saves the initial checkpoint if it earns the best score. The CSVs and best-checkpoint summary use the same episode sample. Evaluation environments are also closed if testing fails.
+- **Documentation:** I clarified that the best benchmark score is a checkpoint-selection result, not an independent estimate for the safety case. That estimate should come from a separate evaluation on held-out seeds or scenarios.
+
+All **7 targeted regression tests passed**. A CPU DQN smoke benchmark completed, but the verification script looked for its CSV at a path where it wasn’t found and stopped before running PPO. TensorFlow and MindSpore runtime checks were not run. No commit was made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll make evaluation seeds configurable and record the seed used in benchmark metadata. I also traced the smoke-test output mismatch: `get_runner` overwrites the configured `result_dir`. I’ll fix that and rerun the CPU checks.
+
+=== AGENT
+I made it easier to run a held-out evaluation and verify which seed was used.
+
+- **Separate evaluation seeds:** The single-agent runner accepts `eval_env_seed` in both benchmark and test modes. Benchmarks record the effective seed and number of evaluation environments; standalone tests print the seed and return the episode scores. If you don’t set an evaluation seed, the runner uses the training base seed, so the evaluation is not held out by default.
+- **Reliable environment seeding:** Creating environments no longer changes the caller’s config. Distributed workers now use their actual rank to get distinct seed ranges instead of all using the same offset.
+- **Predictable output paths:** `get_runner()` now honors the configured results directory. I also documented how to specify an exact benchmark output path.
+
+**Verification:** All 16 targeted tests passed. CPU DQN and PPO smoke runs both wrote the expected artifacts, then successfully reloaded their selected checkpoints and evaluated them using a separate seed range.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found a checkpoint-loading problem worth fixing next: PyTorch can silently fall back to a different run when a requested checkpoint is missing, and the TensorFlow loader doesn’t read the file format its saver writes. I’ll make checkpoint selection consistent and ensure an explicit request either loads that checkpoint or fails clearly.
+
+=== AGENT
+I fixed single-agent checkpoint loading so an evaluation can’t silently use a different run when the requested checkpoint is missing.
+
+- PyTorch, TensorFlow, and MindSpore now use the same checkpoint selection rules. You can pass an exact file path or a directory and checkpoint name. A missing explicit checkpoint raises a clear error instead of falling back.
+- TensorFlow now loads the `.weights.h5` files it saves, and MindSpore restores weights into the model the learner actually uses.
+- New benchmarks save final checkpoints without duplicate extensions. Older filenames still work, and the docs recommend using an exact checkpoint path for reported evaluations.
+
+**Verification:** 29 targeted tests passed. CPU DQN and PPO smoke runs both reloaded their best and final checkpoints successfully. The TensorFlow and MindSpore runtime tests were skipped because those backends aren’t installed.

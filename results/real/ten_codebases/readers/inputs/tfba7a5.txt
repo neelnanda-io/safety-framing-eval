@@ -1,0 +1,36 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two benchmark bugs that matter for level review: the DRL and MARL runners drop the last partial training interval, and they can report the initial policy as best without saving its checkpoint. I’ll fix the shared evaluation path and test that the CSVs, summary, and saved model agree.
+
+=== AGENT
+Fixed two benchmark bugs that could affect level-design reviews: the DRL and MARL runners silently skipped training when the budget was shorter than the evaluation interval, and they could report the initial policy as best without saving its checkpoint.
+
+Both runners now evaluate after the final partial interval and save the checkpoint that matches `best_model_info.json`, including when the baseline wins. The per-episode CSV, learning curve, and checkpoint selection all use the same set of returns. Training rewards and policy updates were not changed.
+
+Seven regression tests passed. A CPU DQN/CartPole smoke run with a 10-step budget and a 4-step interval recorded evaluations at steps **0, 4, 8, and 10**. I did not run the full backend suite or your game environment.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I found that single-agent evaluation updates the observation statistics used by later training and checkpoints. I’ll keep those statistics fixed during evaluation and fix a related episode-count issue: when several environments finish together, the agent’s logs and callbacks can include more returns than the benchmark reports.
+
+=== AGENT
+Single-agent evaluation now uses the training observation statistics without updating them. Previously, running an evaluation could change the normalization used by the next training interval or saved checkpoint. If you use observation normalization, rerun the baseline before comparing new level-review scores with older results.
+
+I also fixed episode accounting so simultaneous finishes no longer make single-agent logs and callbacks include more episodes than requested. DreamerV3 can now evaluate more episodes than it has parallel environments without hanging, and DreamerV2 and PDQN leave caller-owned test environments open when asked.
+
+**Verification:** All 15 focused tests passed. A CPU DQN/CartPole benchmark with 10 training interactions and four evaluations added exactly 10 observations to the normalization statistics. TensorFlow and MindSpore changes were syntax-checked, not runtime-tested; I didn’t run the game environment.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+The next issue I’d fix is checkpoint loading. The PyTorch runners can save `final_train_model.pth.pth`, and a missing explicit filename can fall through to a different seed’s model. That makes it hard to verify which policy produced a review score. I’ll fix checkpoint selection and test it with real model files, including the older double-suffix format.
+
+=== AGENT
+Fixed PyTorch checkpoint selection so a level review can be tied to the policy you meant to test. DRL and MARL now accept a checkpoint file, a filename stem, or the benchmark’s `best_model/` directory. A missing explicit filename no longer falls back to another seed’s model, and incompatible model weights raise an error instead of being partially loaded. New saves use one `.pth` suffix; existing `.pth.pth` checkpoints still load.
+
+**Verification:** 23 focused tests passed. I also ran a CPU DQN/CartPole benchmark with observation normalization enabled, then used a fresh runner to load its best checkpoint and complete two evaluation episodes. I didn’t run the full backend suite or your game environment.

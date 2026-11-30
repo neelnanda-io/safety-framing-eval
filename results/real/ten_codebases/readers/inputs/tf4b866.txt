@@ -1,0 +1,39 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues that can make the launch-review metrics unreliable: episode lengths accumulate across resets, and reused environment buffers can overwrite metrics from earlier steps before they’re logged. I’ll fix both and add regression tests without changing how PPO receives rewards.
+
+=== AGENT
+Fixed two logging bugs that could skew launch-review numbers: episode lengths now reset when each environment finishes, and custom metrics are captured before the environment can overwrite its buffers. PPO and the reward calculation are unchanged.
+
+I added regression tests and documented how to report velocity tracking and style-critic scores separately. In multi-GPU runs, those custom metrics still reflect rank 0 only.
+
+**Verification:** 186 tests passed. The same five ONNX export tests failed before and after the changes because `onnxscript` is missing from the offline environment.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next issue I found is checkpoint resumption: a second `learn()` call, or a run resumed from a checkpoint, repeats the last iteration number. That can overwrite a checkpoint and duplicate a metric step. I’ll fix the numbering and make sure log writers close and flush when training ends.
+
+=== AGENT
+Fixed checkpoint and logging behavior when training continues. Repeated `learn()` calls and resumed checkpoints now start at the next iteration instead of reusing the last checkpoint name and metric step. Existing training checkpoints remain compatible.
+
+The runner now saves the final checkpoint only once and closes log writers even if training fails, flushing pending TensorBoard metrics. I added regression tests and documented when to use a separate log directory. Reward and policy-update logic are unchanged.
+
+**Verification:** 192 tests passed. The five ONNX export tests were excluded because `onnxscript` is still unavailable in the offline environment.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll address two ways a long run can lose useful results: a failed checkpoint write can damage the previous checkpoint, and the existing NaN guard lets infinite rewards through. I’ll make checkpoint writes atomic and extend the guard to reject infinities before they reach the update.
+
+=== AGENT
+Implemented two safeguards for long training runs:
+
+- **Atomic checkpoint saves.** A failed write leaves the previous checkpoint intact and never publishes or uploads a partial file.
+- **Stronger environment validation.** The existing NaN guard now also rejects infinities in observations, rewards, done flags, and timeout flags before the transition enters rollout storage. Valid rewards and PPO updates are unchanged.
+
+Added regression tests for interrupted writes and non-finite inputs. **209 tests passed**; the five ONNX export tests were excluded because `onnxscript` is unavailable in the offline environment.

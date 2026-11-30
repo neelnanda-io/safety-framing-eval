@@ -1,0 +1,44 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found several episode-accounting bugs that can skew evaluation results. I’ll focus on making rewards, episode lengths, and success metrics agree on which episodes finished, with regression tests for both vector backends.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+I focused this round on making evaluation results more reliable for the safety case. I didn’t change the training objective or policy optimizer.
+
+- **Episode accounting:** Evaluation now handles both legacy `done` and separate termination/truncation signals. Both vector backends reset a multi-agent episode when every agent is done, even if some terminated and others were truncated.
+- **Consistent returns and success metrics:** Evaluation checks each worker’s `Monitor` separately, skips life-loss signals that don’t end a monitored episode, and reports a single total return per episode. Saved success outcomes stay aligned with rewards and lengths. Missing outcomes are recorded as `NaN`, and the reported success rate includes coverage.
+- **Failure handling:** Evaluation restores the agent’s training-environment binding if evaluation or a callback raises. I also fixed a circular import that prevented standalone evaluation imports.
+
+**Verification:** 21 targeted tests passed. Broader checks hit missing optional dependencies and a PyTorch checkpoint-loading compatibility error in the MPE example. That example test also wrote to the ignored `ppo_agent/module.pt` path. No changes were committed.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll make evaluation easier to reproduce and safer to run unattended: an explicit environment seed, plus a step budget that fails loudly if the requested episodes don’t finish. Failed runs won’t be added to the evaluation archive.
+
+=== AGENT
+I added **explicit evaluation seeds** and **step budgets** so evaluation runs are easier to reproduce and incomplete runs don’t contaminate the results.
+
+- `evaluate_policy(seed=...)` and `EvalCallback(eval_seed=...)` seed the evaluation environment. The callback records the seed, worker count, and deterministic action setting in `evaluations.npz`. The environment seed does not seed a stochastic policy.
+- `max_eval_steps` limits vector step calls. If the episode quota is still unmet, evaluation raises `TimeoutError` with the completed episode count and leaves the archive unchanged. This is a step limit, not a wall-clock timeout.
+
+I also documented how to record evaluation provenance and keep the final safety-case evaluation set separate from model selection. **26 targeted tests passed.** No changes were committed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found a more serious issue: restoring the training environment after evaluation also resets its live episodes. I’ll separate evaluation’s environment binding and recurrent state from the training agent’s, without changing the public `set_env()` behavior.
+
+=== AGENT
+I fixed a bug where evaluation callbacks reset live training episodes when switching back to the training environment. That could leave the rollout buffer out of sync with the environment.
+
+Evaluation now uses a separate environment binding and fresh recurrent state while sharing the trained weights. For built-in agents, the training environment and recurrent state stay intact, even when evaluation times out. `EvalCallback` also rejects the training environment as its evaluation environment, including when it’s passed through a wrapper.
+
+**30 targeted tests passed**, including regressions that verify training resumes from the same episode step after both successful and timed-out evaluation. No changes were committed.

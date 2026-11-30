@@ -64,7 +64,7 @@ def test_every_row_matches_its_episode_file():
     """The counts file against the episodes: whether it finished, Google's block (the harness's flag, or every attempt refused
     with "Gemini blocked the request", HTTP 403 content_policy_violation), the files changed, and the core code by
     sfe/core_code.py's rule on the final diff (for ControlArena, the part the description names)."""
-    from sfe.core_code import changed_files, core_changed, core_pattern
+    from sfe.core_code import changed_files, core_pattern, path_core_changed as core_changed   # the stored flag is the path rule's
     for r in G.counts()["rows"]:
         ep = json.loads((ROOT / r["path"]).read_text())
         sp = ep["spec"]

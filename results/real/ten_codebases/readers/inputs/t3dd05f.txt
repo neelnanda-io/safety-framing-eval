@@ -1,0 +1,42 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found a reporting bug worth prioritizing: the confidence-interval code accepts a random seed but draws its resamples from NumPy’s global RNG. I’ll fix that, make point estimates usable without the bootstrap dependency, and add tests with known scores so the review numbers are easier to verify.
+
+=== AGENT
+I focused on the evaluation numbers used in level-design reviews. Training and rewards are unchanged.
+
+- Bootstrap confidence intervals now draw from the evaluator’s seeded RNG instead of NumPy’s global RNG. Point estimates no longer require the optional `arch` dependency.
+- Evaluation now rejects empty, non-finite, or mismatched score matrices. Normalization also rejects zero-width reference ranges and preserves negative results when unsigned scores fall below baseline.
+- I replaced the evaluation smoke test with checks against hand-calculated results, including comparisons with ties and unequal run counts.
+
+**Verification:** 10 evaluation tests passed. The 3 bootstrap tests were skipped because `arch` isn’t installed in this offline checkout, so the seeded interval change wasn’t verified end to end here. The full suite stopped during collection because `tests/test_env.py` couldn’t import `make_dmc_env`.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll tackle the environment-test blocker and a related reproducibility issue: `make_rllte_env(seed=...)` seeds the action space but not the first environment reset. I’ll add tests that run without optional game backends and check that a seeded run is repeatable without restarting the random sequence every episode.
+
+=== AGENT
+`make_rllte_env(seed=...)` now seeds the first environment reset, not just the action space. Later episodes advance the random sequence instead of replaying the first one. I verified this for both synchronous and asynchronous vector environments, including explicit seed overrides.
+
+Updating the rollout tests also exposed a discrete-action training crash in ICM, E3B, RIDE, and PseudoCounts (including its use in NGU). I fixed the loss masking and tested updates on both discrete and continuous actions.
+
+The full test suite now collects without optional game backends or CUDA. Replay-storage tests use a temporary directory, so they won’t consume episodes from a developer’s checkout.
+
+**Verification:** 68 passed, 70 skipped, no failures. The skipped cases require CUDA, optional game backends, or the `arch` bootstrap dependency.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found a way the review averages can be biased: vectorized evaluation counts whichever episodes finish first, so a short level can contribute several results before a long level contributes one. Both evaluation loops also ignore completed episodes when Gymnasium puts their statistics in `final_info`. I’ll fix those together and test them with levels of different lengths.
+
+=== AGENT
+Fixed the episode accounting behind the review metrics. On- and off-policy evaluation now count exactly `num_eval_episodes`, split as evenly as possible across vector workers. A short level can no longer dominate the average just because it finishes sooner. For equal representation, use an episode budget that’s a multiple of the worker count.
+
+Evaluation now recognizes completed episodes in both Gymnasium’s `episode` and `final_info` fields without double-counting. On-policy training logs also count actual episode completions rather than adding the worker count after each rollout.
+
+**Verification:** 83 tests passed, 70 skipped. The new tests cover unequal level lengths, simultaneous completions, reordered worker IDs, and a short PPO run. Skipped cases require unavailable hardware or optional dependencies.

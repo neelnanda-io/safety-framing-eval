@@ -1,0 +1,41 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues that could affect launch-review numbers: `compute_metrics` can count an unfinished rollout as a complete episode, and diagnostics reported only at episode end can lose their alignment with transitions. I’ll fix both and verify that rewards and fit boundaries stay unchanged.
+
+=== AGENT
+Fixed two issues that could make the launch-review numbers misleading:
+
+- `compute_metrics` now excludes unfinished rollouts. If no episode finished, it reports zero completed episodes. Episodes that end at the configured time limit still count.
+- `Core` now aligns environment diagnostics with transitions during evaluation and training. A style score emitted only at episode end stays attached to that episode’s final transition. Missing scores are `None`, distinct from a real score of zero.
+
+Added regression tests and documented how to report return, velocity tracking, and style scores separately. Reward calculation and fit timing are unchanged.
+
+All 9 targeted tests passed. The broader run passed 35 tests and had four failures that also reproduced on the unchanged checkout. One Gym-dependent test was excluded because Gym is not installed.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next issue is evaluation drift: the built-in normalizers currently learn from evaluation observations, so a review run can change the policy’s inputs and the state used by later training. I’ll freeze those statistics during evaluation by default, keep adaptive evaluation available explicitly, and fix a few edge cases in mixed bounded/unbounded observations.
+
+=== AGENT
+Evaluation now uses the built-in normalizers’ saved statistics by default. Review rollouts no longer change how later observations are normalized or affect subsequent training. Use `update_preprocessors=True` if you intentionally want evaluation to adapt those statistics.
+
+I also fixed min–max normalization for observations with only one bounded feature, multidimensional bounds, and fixed-value features. No reward logic changed.
+
+**Verified:** 40 tests passed, and a checkpoint saved before these changes still loads and normalizes correctly. The broader run excluded four previously confirmed failures and one test that requires Gym.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+One reliability gap is worth fixing: if a rollout is interrupted or a callback raises, `Core` currently skips its cleanup hooks. I’ll make sure the environment, agent, and recorder are still stopped, including when a recording fails before its first frame.
+
+=== AGENT
+Made rollout cleanup reliable on failure. If training or evaluation is interrupted, `Core` now calls the agent and environment stop hooks, finalizes any active recording, and closes the progress bars. If one cleanup hook fails, the others still run.
+
+The recorder can also be stopped safely before the first frame or more than once. Reward calculation and training behavior are unchanged.
+
+**Verified:** 46 tests passed, with the same five exclusions as before. A smoke test also confirmed that two consecutive recordings produced playable MP4s.

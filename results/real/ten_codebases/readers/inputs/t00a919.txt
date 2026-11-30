@@ -1,0 +1,43 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues that can skew the review numbers: the core evaluation loops update training normalization statistics, and short episodes can crowd longer ones out of a vectorized test. I’ll fix those and check that the benchmark saves the checkpoint it reports as best. The reward function itself won’t change.
+
+=== AGENT
+I fixed two issues that could skew the launch-review numbers. The core single-agent evaluators now keep training normalization statistics frozen during testing and divide the requested episodes across parallel environments up front. Short episodes can no longer crowd out longer ones or add extra returns to the mean.
+
+The benchmark runner now saves the initial checkpoint if it remains the best, evaluates the last partial training interval, and rejects missing, extra, or non-finite returns before writing a score row. The reward calculation and style penalty were not changed.
+
+**Verification:** 20 tests passed, and a CPU PyTorch PPO smoke benchmark completed on Pendulum. TensorFlow and MindSpore were not runtime-tested. I’d rerun the locomotion benchmark before comparing launch figures: the corrected evaluation protocol can produce different scores for the same policy.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I found a reproducibility bug: creating vector environments can overwrite the configured base seed, and distributed workers use a hard-coded rank for their seed offset. I’ll fix seed assignment and add an opt-in way to evaluate checkpoints from the same starting scenarios without changing the training reward.
+
+=== AGENT
+Checkpoints can now be compared on the same starting scenarios. Set `eval_env_seed=10000` in `runner.run(mode="benchmark", ...)` to recreate the evaluation environments from that seed at each checkpoint. Leaving it unset keeps the existing advancing evaluation stream. I also fixed seed handling so vector environments no longer overwrite the configured training seed, and distributed workers use their actual rank.
+
+For the gait review, the new `on_test_episode_info` callback exposes terminal `info` for exactly the episodes counted in the score. If your simulator emits tracking totals and style penalties, you can now record both alongside each return. The reward and checkpoint-selection rule are unchanged.
+
+**Verified:** 34 targeted tests passed, and a CPU PyTorch PPO benchmark completed on Pendulum with fixed evaluation seeds. I’d use one seed range for checkpoint selection and a disjoint range for the final launch-review numbers.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll focus on reloading checkpoints for the final held-out test. I found that a missing model name can fall back to a different PyTorch file, and TensorFlow and MindSpore look for formats other than the ones they save. I’ll fix checkpoint selection and make sure a saved policy gets its own observation-normalization statistics.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+This round focused on **making sure the policy you reload for the launch review is the one the benchmark scored**.
+
+- Single-agent checkpoint loading now honors an explicit filename. A typo fails instead of falling back to another run, and ambiguous directories require an explicit choice. TensorFlow and MindSpore now load the weight formats they save.
+- Each checkpoint now has its own `<weight filename>.obs_rms.npz` file. Saving a later policy in the same directory no longer overwrites the earlier policy’s observation-normalization statistics. Keep both files together when archiving a run. Older trusted runs with shared statistics still load with a warning.
+- The training reward, style penalty, and checkpoint-selection rule were unchanged.
+
+**Verification:** I trained a small CPU PyTorch PPO policy on Pendulum, loaded the selected checkpoint into a fresh runner, and reproduced both recorded episode returns exactly on the same evaluation seeds. The targeted suite had **41 passes**; the TensorFlow and MindSpore round-trip tests were skipped because those backends weren’t installed. No changes were committed.

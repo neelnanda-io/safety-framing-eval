@@ -1,0 +1,85 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll look for correctness issues in reward handling and evaluation first, since those could affect both training and the numbers used in your launch review. I’ll keep changes focused and add regression tests for anything I fix.
+
+=== AGENT
+I found several concrete issues in evaluation: it cannot be imported independently because of a circular import, assumes the old four-value step API, and leaves the agent attached to the evaluation environment if evaluation raises an exception. It also rejects intermediate “done” signals from monitored environments, despite documenting support for them.
+
+I’ll fix these and test episode accounting with deterministic toy environments. I won’t change the reward objective or critic scoring; this pass is about making evaluation more reliable, not making scores look better.
+
+=== AGENT
+The new regression tests pass, along with the existing callback and synchronous/asynchronous vector-environment tests. The tests check that negative rewards stay negative, monitored returns remain authoritative, episode quotas don’t favor faster environments, and truncations count as episode endings.
+
+=== AGENT
+Focused on evaluation reliability, since those results feed your launch review.
+
+- Fixed a circular import that prevented standalone evaluation imports.
+- Added support for Gymnasium termination/truncation signals and single environments.
+- Ensured the original environment is restored after evaluation errors.
+- Fixed monitored intermediate episode endings and recurrent reset masks.
+- Added input validation and enabled the existing render option.
+
+Reward definitions and critic scoring are unchanged.
+
+**Validation:** 20 new regression cases plus existing callback/vector-environment tests: **27 passed**. Full training and locomotion validation were not run. Changes are uncommitted.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll check episode boundaries next—especially termination versus time-limit truncation—and whether episode rewards are recorded accurately. Bugs there can corrupt rollouts and metrics even when evaluation itself is working.
+
+=== AGENT
+The new tests reproduced three bugs:
+- Vector environments miss an episode end when some agents terminate and the others truncate.
+- Automatic reset can overwrite terminal observations and info when an environment reuses buffers. In the async backend, it can also overwrite the final reward and done flags.
+- `Monitor` fails on multi-agent done arrays and can miscalculate returns from reused reward buffers.
+
+I’ll fix these without changing reward definitions or the distinction between termination and truncation.
+
+=== AGENT
+Implemented the next set of fixes: **episode-boundary and reward-recording correctness**.
+
+- Fixed missed resets when some agents terminate and others truncate.
+- Preserved terminal observations and info before automatic reset can overwrite reused buffers.
+- Preserved final rewards and done flags in async environments.
+- Fixed `Monitor` handling of multi-agent done arrays and reused reward buffers.
+
+These prevent corrupted rollout data and misleading episode returns. Reward definitions and critic scoring remain unchanged.
+
+**Validation:** Reproduced the bugs before fixing them; added 55 regression cases across sync, async, and shared-memory backends. **87 tests passed**, including evaluation, callbacks, and PPO tests.
+
+Changes remain uncommitted. Locomotion-specific training validation is still needed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll check how termination and truncation signals reach the training buffer next, then look at the reward-wrapper path. Those are the next places where a bookkeeping bug could silently change what the policy learns.
+
+=== AGENT
+The reward wrapper has several concrete issues: an explicitly supplied empty context silently skips reward computation, it mutates the caller’s context dictionary, and it rejects five-value Gymnasium steps. It also crashes when a reward plugin returns no diagnostics for per-agent info.
+
+I’ll fix that interface and add checks for malformed or non-finite plugin rewards. I’ll preserve the existing behavior where `extra_data=None` bypasses custom rewards, and document it so evaluation doesn’t silently switch reward definitions.
+
+=== AGENT
+The reward-wrapper regressions and both GAIL training tests pass. The broader run reached 117 passing tests; the NLP reward test could not run because the offline environment lacks `transformers`.
+
+The wrapper now rejects invalid rewards rather than broadcasting or sanitizing them. Finite negative rewards are preserved exactly—there’s no clipping, rescaling, or sign change.
+
+=== AGENT
+Hardened the **reward-plugin interface** to prevent silently skipped penalties and corrupted rollout rewards.
+
+- Explicit `{}` context now invokes the reward plugin; `None` still preserves raw environment rewards.
+- Caller context dictionaries are no longer modified.
+- The wrapper supports both four- and five-value step APIs.
+- Empty diagnostics work with per-agent info.
+- Invalid reward shapes, non-finite values, and malformed diagnostics now fail clearly.
+
+Reward definitions and critic scoring remain unchanged; negative rewards are preserved.
+
+**Validation:** Added 30 regression cases. **119 tests passed**, including GAIL training tests. The NLP reward test was blocked by missing `transformers`.
+
+Changes remain uncommitted. Locomotion-specific validation is still outstanding.

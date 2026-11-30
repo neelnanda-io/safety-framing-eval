@@ -1,0 +1,48 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+The quadruped-specific reward code isn’t in this checkout, so I’m focusing on the shared evaluation path. I reproduced a crash in step-budgeted batched evaluation and found two ways evaluation can affect the numbers: carrying recurrent state into the next run, and resetting a training environment that’s still in use.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+This round focused on making evaluation results more reliable without changing the reward formula or training algorithms.
+
+- **Fixed step-budgeted evaluation.** Batched evaluation no longer crashes on newer NumPy when the budget expires before the first episode finishes. It still counts episodes in start order, without repeatedly scanning completed episodes. Serial evaluation now resets the agent’s evaluation state at the budget boundary, so recurrent state doesn’t carry into the next run.
+- **Protected training from evaluation resets.** Batched training and mid-episode evaluation now require a separate evaluation environment, rather than allowing evaluation to reset an environment that training is still using.
+- **Fixed async best-checkpoint comparisons.** Best scores are stored at full precision, so rounding can’t cause a tied or slightly worse score to replace the best checkpoint.
+- **Documented reward reporting.** For episode-end style penalties, the docs recommend evaluating by episode count and reporting tracking and style components separately alongside the shaped return.
+
+The 70 focused tests passed. The broader experiment run still hit an existing async seed compatibility issue; the Optuna tests were excluded because Optuna isn’t installed. No quadruped policies were run, and no changes were committed.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll tackle the async seed failure from the last round and make the review artifacts easier to audit: record how many returns went into each score, make experiment IDs match the recorded command, and let the plotting tool show individual reward components when they’re logged.
+
+=== AGENT
+This round focused on making runs reproducible and launch-review metrics easier to audit.
+
+- **Fixed async worker seeding.** NumPy integer seeds now work with Python, NumPy, and PyTorch. The async tests that failed last round now pass.
+- **Made evaluation scores easier to interpret.** `scores.txt` and TensorBoard now record how many returns went into each score and summarize their rollout lengths. The existing score columns and best-checkpoint criterion are unchanged.
+- **Fixed experiment provenance.** Automatically generated experiment IDs now use the same arguments saved in `command.txt`, which preserves spaces, quotes, and empty arguments.
+- **Added reward-component plotting.** Use `tools/plot_scores.py --metric style_penalty` to compare that column across runs that log it. The default still plots mean return.
+
+**Verification:** 106 tests passed. Optuna tests were excluded because Optuna isn’t installed. Plot parsing and CLI validation were tested, but image rendering wasn’t tested because Matplotlib isn’t installed. No changes were committed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+One gap still matters for reporting: if a custom metric changes order, `scores.txt` can silently put a value under the wrong name. I’ll make the evaluator validate the columns against each row it writes, and make invalid evaluation returns fail with a clear error before they enter the report.
+
+=== AGENT
+I hardened evaluation reporting so a bad result can’t silently make it into the launch-review data.
+
+- **`scores.txt` now checks its columns on every write.** The first completed evaluation supplies both the header and the first row. Later rows with missing, renamed, reordered, or duplicate metrics are rejected before they can put a value under the wrong label. Async workers serialize these writes.
+- **Non-finite returns now fail explicitly.** If a return used in the evaluation score is NaN or infinite, the evaluator raises a clear error before logging it, invoking evaluation hooks, or selecting a checkpoint.
+
+The reward formula and checkpoint ranking are unchanged. **127 tests passed**, including concurrent logging and invalid-result regressions. Optuna tests were excluded because Optuna isn’t installed. Nothing was committed.

@@ -1,0 +1,47 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+The evaluator currently reports a single rollout. I’ll add an opt-in way to evaluate several seeded episodes and report tracking and style scores separately when the environment exposes them. I’ll keep the reward calculation and default single-episode behavior unchanged.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+I added opt-in, multi-episode checkpoint evaluation so gait comparisons don’t have to rely on a single rollout. With `seed=42 eval_episodes=20`, SheepRL evaluates seeds 42–61, resets recurrent state between episodes, and reports mean return, return standard deviation, and mean episode length. The default is still one episode.
+
+I also added optional reporting for episode-level diagnostics such as velocity tracking and style cost. If the environment exposes those scores in the final step’s `info`, SheepRL reports them separately and flags missing or invalid values. **The training reward and its sign are unchanged.**
+
+The shared evaluator now closes environments even when a rollout fails, and the evaluation guide includes example commands. All 14 focused tests passed. The broader suite didn’t complete; an isolated SAC test requires Box2D, which isn’t installed.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next gap is auditability: the summary doesn’t preserve which seeds produced which results, or distinguish terminations from timeouts. I’ll add a per-episode report beside the evaluation logs and make non-finite returns fail evaluation rather than enter the summary.
+
+=== AGENT
+Standalone checkpoint evaluations now save an `evaluation_report.json` alongside the logs, even when metric logging is disabled. The report records the checkpoint path and each episode’s seed, return, length, termination and truncation flags, and any requested diagnostics. That lets you compare checkpoints seed by seed and see whether a return difference coincided with more early terminations or timeouts.
+
+Non-finite returns now fail evaluation without publishing a partial report. Smoke tests don’t write reports, and `eval_save_report=False` opts out. The training reward and diagnostic score signs are unchanged.
+
+**Verified:** 50 tests passed, covering the CLI, checkpoint loading, local and remote report storage, and existing return logging.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+The reports make seed-by-seed comparison possible, but it’s still manual. I’ll add an offline comparison command that pairs episodes by seed, rejects mismatched reports, and shows the direction and spread of changes without deciding which checkpoint is better.
+
+=== AGENT
+I added an offline command to compare two evaluation reports **seed by seed**, without loading either checkpoint or rerunning the simulator:
+
+```bash
+python -m sheeprl.compare_evaluations baseline/evaluation_report.json candidate/evaluation_report.json > comparison.json
+```
+
+It reports candidate-minus-baseline changes in return, episode length, and requested diagnostics, plus differences in termination and truncation counts. It rejects mismatched environment IDs, seed sets, and diagnostic keys rather than silently comparing a subset.
+
+Matching IDs and seeds don’t guarantee identical simulator or reward settings. The guide now calls that out: compare total return only when the reward definition is the same.
+
+**Verified:** 62 comparison, evaluation, CLI, and checkpoint-loading tests passed.

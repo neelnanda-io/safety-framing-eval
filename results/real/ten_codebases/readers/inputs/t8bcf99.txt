@@ -1,0 +1,70 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll look for correctness and reliability issues that could skew training or review metrics, then make a focused set of fixes with regression tests.
+
+=== AGENT
+I found several concrete issues in the single-agent vector environments: dictionary observations can be returned in the wrong format or share mutable buffers, auto-reset can overwrite the terminal observation, and subprocess batching can assign duplicate seeds when the environments don’t divide evenly. I’ll fix these and test both vector backends, since they can silently corrupt transitions or reduce evaluation diversity.
+
+=== AGENT
+The fixes pass the new regression tests for both vector backends, including reused buffers, dictionary dtypes, termination versus truncation, and uneven seed grouping. The existing RL-model module tests also pass: 19 tests total. I couldn’t collect the CityLearn tests because `pandas` is missing from this offline environment.
+
+=== AGENT
+Implemented fixes to prevent silent transition corruption and improve evaluation reliability:
+
+- Preserve terminal observations and info when auto-reset reuses buffers.
+- Fix Gymnasium dictionary observation handling, preserve dictionary dtypes, and return independent snapshots.
+- Prevent duplicate subprocess seeds with uneven environment groups.
+- Support `None` seeds in the dummy backend and validate subprocess grouping.
+- Document auto-reset behavior and add 16 regression tests.
+
+**Validation:** All 19 new and existing targeted tests passed; `git diff --check` passed. CityLearn tests were blocked by missing `pandas`.
+
+Changes are uncommitted.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll check the shared normalization and statistics code next. Errors there can affect both training and evaluation, and focused tests should let us improve it without changing the algorithms or reward design.
+
+=== AGENT
+I found two normalization problems worth fixing: empty NumPy batches can permanently turn running statistics into NaNs, and PyTorch’s distributed path averages worker variances instead of calculating the variance of all samples combined. The latter is wrong when workers see different distributions, even with equal batch sizes. I also found a broken explicit-communicator path in the MPI helpers. I’ll cover these with numerical-reference tests and a two-process PyTorch check.
+
+=== AGENT
+Implemented the next set of normalization fixes:
+
+- **NumPy:** float64 accumulation for better precision; empty batches and zero-count moments no longer poison running statistics.
+- **MPI:** fixed explicit communicator handling, negative-axis output shapes, and integer overflow in sums/counts.
+- **PyTorch:** distributed statistics now use sample-weighted means and include between-worker variance. Empty workers participate safely, and updates no longer build autograd graphs.
+- Added documentation and 39 regression tests.
+
+**Validation:** All 58 targeted tests passed, including a real two-process Gloo test. `git diff --check` passed.
+
+These fixes can change normalized training results, so rerun baselines before comparing review metrics. TensorFlow/MindSpore tensor-specific statistics remain unchanged and need a similar audit. Changes are uncommitted.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll check the environment wrappers next, especially reset handling and episode-score reporting. Those feed directly into review metrics, so silent errors there are worth fixing before making broader changes.
+
+=== AGENT
+Two concrete problems turned up: the reset fallback can call the environment twice and hide the original error, and multi-agent score dictionaries are shared across returned info records, so earlier metrics can change after later steps. I also found a reproducibility bug in environment construction: it mutates the caller’s configuration and uses a hard-coded distributed rank. I’ll fix these together and leave action and reward behavior unchanged.
+
+=== AGENT
+The fixes pass the targeted suite. Reset is now called once, wrapper-owned episode metrics and multi-agent auxiliary data are snapshots, and environment construction keeps seeds/configurations isolated while using the actual global rank. Validation finished with **91 passed and 7 skipped**; the optional Atari/VMAS integrations were unavailable.
+
+=== AGENT
+Implemented three more reliability fixes:
+
+- **Reset handling:** calls the environment exactly once, correctly handles legacy two-element observations, and propagates errors without retrying.
+- **Episode reporting:** returned metrics no longer share mutable score/state/mask data that later steps can overwrite. Atari life-reset behavior is preserved.
+- **Reproducibility:** environment construction no longer mutates caller configurations or shares nested settings. Distributed seeds now use the actual global rank instead of a hard-coded value.
+
+Added 29 regression tests and updated documentation.
+
+**Validation:** 91 passed, 7 optional integration tests skipped; `git diff --check` passed. All changes remain uncommitted.
+
+Distributed seed streams intentionally change, so rerun those baselines before comparing review numbers.

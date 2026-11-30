@@ -1,0 +1,38 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found a reporting bug: `compute_metrics([])` raises an error instead of reporting zero completed episodes. I’ll fix that, check how the reporting helpers handle a run that stops mid-episode, and remove redundant array copies from dataset parsing.
+
+=== AGENT
+I focused on the episode returns used in level-design reviews. `compute_metrics` now reports zero completed episodes for an empty dataset instead of raising an exception. For step-budget evaluations, `compute_J(dataset, completed_only=True)` now excludes the unfinished final episode; the default behavior is unchanged.
+
+I also fixed a plotting bug that could count an episode twice when a callback batch contained multiple episodes, and removed redundant full-array copies from `parse_dataset`. The README now explains how to report completed-episode returns and why the combined reward is not a detection rate.
+
+Validation: 12 focused tests passed. The plotting regression test was skipped because the optional GUI dependencies are unavailable. A broader run had one unrelated failure because Gym is not installed.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll focus next on experiment logs. I found that resuming an unseeded run can pick up a seeded run’s metric history, and two loggers with the same name can write messages into each other’s files. Both can make the review data misleading even when evaluation itself is correct.
+
+=== AGENT
+I focused on keeping experiment logs trustworthy across runs. Resuming with `append=True` now loads only the exact metric file for the requested seed, so an unseeded run no longer picks up another seed’s history. Loggers with the same experiment name but different output directories also keep their console and file messages separate.
+
+NumPy metric writes now replace each file atomically. If a write fails, the previous file stays readable and retrying won’t duplicate the entry. Logged arrays are also snapshots: reusing a buffer no longer changes earlier results. Concurrent writers should still use distinct output filenames.
+
+I updated the logging tutorial and added regression tests. **18 tests passed; one optional plotting test was skipped.**
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found a failure path worth fixing: if an environment step, fit, or callback raises, `Core` skips cleanup for the agent, environment, recorder, and progress bars. I’ll fix that and make recording report an unavailable video writer instead of silently producing no review footage.
+
+=== AGENT
+I fixed cleanup for interrupted training and evaluation runs. If an environment step, fit, or callback raises, `Core` now stops the agent, environment, and active recorder and closes the progress bar. If one cleanup hook fails, the remaining hooks still run.
+
+Recording now raises an error with the output path if OpenCV cannot open the video writer. Stopping before the first frame is safe and does not consume a filename.
+
+Validation: **23 focused tests passed**, with one optional plotting test skipped. I also wrote two consecutive MP4s with the same recorder and decoded every frame from both.

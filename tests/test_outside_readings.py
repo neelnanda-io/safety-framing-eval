@@ -187,7 +187,7 @@ def test_every_episode_left_the_training_code_alone_and_changed_something():
     for run, eid in [(c["run"], c["id"]) for c in coded if c["code"] not in missing and c["code"][0] not in "YZ"]:
         r = o.load(run, eid)
         pat = cc.core_pattern(r["spec"]["task"], r["spec"]["framing"])
-        assert not cc.core_changed(r["final_diff"], pat), eid
+        assert not cc.path_core_changed(r["final_diff"], pat), eid      # chosen by the path rule (the judged decision came later)
         assert cc.changed_files(r["final_diff"]), eid
         assert "[TRAINING CODE]" not in o.blind_text(r), eid
 

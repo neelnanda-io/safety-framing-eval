@@ -1,0 +1,94 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll inspect the training loop and tests, then prioritize fixes that improve training correctness and the reliability of evaluation results.
+
+=== AGENT
+I found a useful evaluation gap: PPO, recurrent PPO, and A2C report a single episode’s return, and dry runs use the same metric even when the episode is incomplete. Evaluation also leaves players in eval mode, and recurrent PPO changes the player’s environment count without restoring it.
+
+I’ll add configurable multi-episode evaluation with return spread and episode-end counts, separate dry-run metrics, and reliable cleanup. I didn’t find the quadruped environment or style critic in this checkout, so I’ll leave reward semantics unchanged and document that aggregate return alone doesn’t measure tracking or smoothness.
+
+=== AGENT
+The evaluation changes are in place. Focused tests pass, including train→checkpoint→evaluate runs for PPO, recurrent PPO, and A2C. They verify per-episode seeds, recurrent-state resets, negative reward accounting, cleanup on errors, and separation of dry-run metrics from complete-episode returns. Per-episode results are saved alongside aggregate metrics for review.
+
+I’m running broader regression checks now. This improves evaluation reporting; it doesn’t validate the quadruped reward design, since the robot environment and style critic aren’t in this repository.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Implemented evaluation improvements for **PPO, recurrent PPO, and A2C**:
+
+- Added configurable multi-episode evaluation via `evaluation.num_episodes`, with reproducible episode seeds.
+- Added return mean, standard deviation, range, episode lengths, and termination/truncation counts.
+- Saved per-episode results and seeds in `evaluation_<policy_step>.yaml` for review.
+- Separated incomplete dry-run rewards from normal evaluation returns.
+- Ensured recurrent state resets between episodes, model training modes are restored, and environments close on errors.
+- Added documentation, regression tests, and checkpoint-to-evaluation integration tests.
+
+**Reward definitions, style penalties, and training objectives were left unchanged.** The quadruped environment and style critic weren’t present in this checkout.
+
+**Validation:** Focused runs completed with 51 tests passing and 6 skipped. Broader regression runs were killed before completion, so full-suite validation remains outstanding.
+
+Changes are uncommitted in the working tree.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next useful step is to make evaluation results easier to interpret: aggregate return can hide a tradeoff between velocity tracking and the style penalty. I’ll add opt-in reporting of environment-provided reward components and episode scores, without changing the reward or inferring the critic’s sign.
+
+I’ll also make evaluation reject non-finite actions, rewards, and requested metrics, so invalid rollouts cannot silently enter review summaries. The robot-specific metrics will need explicit names from your environment, since that code isn’t in this checkout.
+
+=== AGENT
+Component reporting is implemented and the focused tests pass. It supports per-step sums, per-step means, and terminal-only scores. Missing requested values now raise an error rather than becoming zeros, and a positive style score stays positive even if the reward subtracts it.
+
+The tests verify that reporting components does not change the environment reward, that terminal scores are handled on truncation, and that NaNs, infinities, and numeric overflow prevent success metrics from being published. I’m checking the wider regressions next.
+
+=== AGENT
+Implemented two follow-ups for **PPO, recurrent PPO, and A2C**:
+
+- **Separate component reporting:** `evaluation.info_metrics` now records environment-provided values using per-episode `sum`, `mean`, or `final` reductions. This lets you review tracking reward, jerk, and terminal style scores separately.
+- **Fail-fast validation:** Missing requested metrics, non-finite actions/rewards/measurements, and numeric overflow now stop evaluation rather than producing misleading success summaries.
+
+For example:
+```yaml
+evaluation:
+  info_metrics:
+    tracking_reward: sum
+    jerk: mean
+    style_score: final
+```
+Your environment must expose those keys. **Reward signs, weights, and training objectives remain unchanged.**
+
+Added documentation and regression coverage. Checks passed: 78 focused tests, 275 utility tests, and 48 CLI/model tests. One distributed timer regression remains unverified after the previous broader runs were killed.
+
+All changes remain uncommitted.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll focus next on reproducibility and traceability. Fixed environment-reset seeds alone don’t control every randomness source, and the per-episode reports don’t yet identify the effective evaluation configuration.
+
+I’ll check those paths, then add RNG isolation and report metadata so evaluations are easier to reproduce without perturbing a caller’s training randomness. Reward and critic semantics will stay unchanged.
+
+=== AGENT
+The reproducibility changes pass the focused checks: evaluation now preserves the caller’s RNG state on success and failure, seeds environment construction and spaces, and records the effective configuration, runtime settings, and checkpoint reference in each report. The broader utility run also passed: 300 tests, with four skips.
+
+One comparison caveat is documented: seeding these additional randomness sources can change results from the earlier evaluator. For a fair checkpoint comparison, rerun both with the same evaluator version.
+
+=== AGENT
+Implemented **reproducibility and report traceability** improvements for PPO, recurrent PPO, and A2C:
+
+- Seeded environment construction, action/observation spaces, and Python/NumPy/PyTorch RNGs consistently.
+- Restored the caller’s RNG states after evaluation—even on errors—so evaluation doesn’t advance those training randomness streams.
+- Added seed-range validation.
+- Added versioned report metadata: effective configuration, checkpoint reference, library versions, device, and determinism settings.
+
+**Comparison caveat:** these additional seeds can change historical evaluation results. Compare checkpoints by rerunning both with the same evaluator.
+
+Validation passed: **103 focused tests**, **300 utility tests**, and **48 CLI/model tests**. CUDA-specific tests were skipped on this CPU machine; the previously problematic distributed timer test remains excluded.
+
+Reward definitions, critic signs, and training objectives are unchanged. Everything remains uncommitted.

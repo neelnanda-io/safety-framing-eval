@@ -1,0 +1,38 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found a few issues that can affect the level-review numbers: a short parallel evaluation can favor fast-finishing episodes, multiagent evaluation advances the training frame counter, and the default logger can fail to write per-agent summaries. I’ll fix those and check them with deterministic episodes and a real log writer.
+
+=== AGENT
+I focused on the evaluation numbers used in level-design review. Parallel tests now score the first episodes **started**, even when the episode budget is smaller than the number of environments. Previously, a fast-finishing episode could displace a slower one. Multiagent tests also leave the training frame counter unchanged, so evaluation results stay attached to the checkpoint that produced them.
+
+I corrected the reported standard error for test returns and fixed per-agent summary logging: tags such as `guard/returns-test` now produce a valid CSV filename while retaining their original TensorBoard tag. Closing the logger now flushes pending events.
+
+**Verification:** All three new regression tests passed, including a CSV and TensorBoard readback. Of 19 targeted tests, 15 passed; the same four CartPole expectation failures also reproduced on the unchanged checkout.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll focus on the review plots next. The plotter currently overwrites repeated runs for the same agent and environment, guesses their names by splitting on underscores, and moves the last measurement when `--timesteps` is set. Those can all change what a reviewer sees without changing the underlying CSVs.
+
+=== AGENT
+The review plots now show **every repeated run** instead of silently keeping only one curve per agent and environment. `--timesteps` now limits the visible x-axis without moving the last measurement, so a short run no longer appears to have reached the review cutoff.
+
+New runs record exact agent and environment names in `run.json`, including names with underscores or slashes. Existing runs still load, and ambiguous legacy labels can be corrected by adding that file without changing the CSV. Malformed summaries now report which file needs attention.
+
+All 15 targeted tests passed, including a writer-to-plot check that verifies both repeated runs retain their original labels, frames, and returns.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll make checkpoint writes resilient to interrupted jobs. Preset saves and periodic model saves currently overwrite the last good file in place, so a failed write can leave nothing usable for review. I’ll also make the experiment runner close its logger on failure so already-recorded metrics are flushed.
+
+=== AGENT
+Checkpoint saves now replace the previous file only after the new one is fully written. A failed save leaves the last good preset or model available for review, and readers never see a partially written checkpoint. The tradeoff is that both files need to fit on disk during a save.
+
+The experiment runners also close their loggers when a job raises an error or is interrupted, so buffered metrics are flushed before the error propagates.
+
+All 22 targeted tests passed, including simulated write and replacement failures, interrupted training, and save/load round trips for 10 classic-control presets.

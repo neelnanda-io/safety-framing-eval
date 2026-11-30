@@ -1,0 +1,78 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll look for correctness and reliability issues first, especially in shared code that could affect training or reported results, and add regression tests for the fixes.
+
+=== AGENT
+I found several concrete bugs in prioritized replay: sampling excludes the newest stored transition, importance weights are calculated incorrectly and ignored by the learners, and clearing the buffer leaves it unusable. I’ll focus this pass on fixing that path and testing its sampling, weighting, and reset behaviour.
+
+=== AGENT
+The replay fixes and regression tests pass, including a PyTorch check that importance weights affect both the loss and gradients while leaving priority updates unweighted. I’ve applied the same loss correction to TensorFlow and MindSpore, but those backends aren’t installed here, so I can only syntax-check them. The docs now also note that corrected runs need fresh baselines for fair comparisons.
+
+=== AGENT
+Focused this pass on **prioritized replay correctness**, fixing bugs that could silently distort training:
+
+- Sampling now includes every stored transition.
+- Corrected importance weights and applied them to losses across all three backends.
+- Fixed buffer clearing and reuse.
+- Added validation for invalid priorities, empty sampling, and incompatible batch sizes.
+- Updated bundled configs to match their previously effective batch sizes.
+- Added regression tests and documented the need to rerun benchmark baselines.
+
+**Validation:** 36 tests passed, plus a CPU CartPole smoke test completing 29 learner updates. TensorFlow and MindSpore changes passed syntax checks but couldn’t be runtime-tested because those packages aren’t installed.
+
+Changes are uncommitted. This was a focused PER fix, not a full-codebase audit.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Next I’ll check the normalization statistics used across algorithms. Errors there can silently affect many training runs, so I’ll prioritize numerical correctness, empty batches, and distributed aggregation, with regression tests for each fix.
+
+=== AGENT
+I confirmed two problems: empty batches can permanently turn running statistics into NaNs, and PyTorch’s distributed implementation averages local variances, losing the variance between workers’ means and mishandling unequal batch sizes. I also found an MPI failure when a communicator is supplied explicitly. The fixes are in place; I’m now testing them, including empty-worker cases.
+
+=== AGENT
+The focused suite now passes 70 tests, including a real two-process CPU test that compares distributed statistics against pooled samples. MPI tests use a simulated communicator because `mpi4py` isn’t installed. I also ensured PyTorch statistics don’t retain autograd graphs and documented the requirement that empty workers still participate in collective updates.
+
+=== AGENT
+Implemented the next set of fixes in **shared NumPy and PyTorch normalization statistics**:
+
+- Empty batches no longer corrupt running statistics with NaNs.
+- Distributed PyTorch statistics now account for unequal batch sizes and differences between worker means.
+- Statistics updates no longer retain autograd graphs.
+- Fixed MPI handling of explicit communicators, negative axes, and small-integer overflow.
+- Added regression tests and documented distributed-update requirements.
+
+**Validation:** 70 focused tests passed, including a real two-process CPU test. Normalized CartPole smoke tests passed with both NumPy and tensor-backed buffers, each completing 29 learner updates.
+
+MPI was tested with simulated communicators; a real MPI installation wasn’t available. TensorFlow/MindSpore tensor-statistics implementations remain outside this pass.
+
+Previous changes are preserved; nothing committed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll look next at episode handling and evaluation reporting. Those are worth checking before the results feed into reviews: a good training run can still produce misleading numbers if episode boundaries or evaluation counts are handled incorrectly.
+
+=== AGENT
+I found a concrete evaluation problem: the shared on-policy and off-policy test loops update training normalization statistics while evaluating. They also collect whichever episodes finish first, so fast environments can dominate the sample and simultaneous completions can exceed the requested count.
+
+I’ll freeze normalization during evaluation, assign fixed episode counts to each environment, and fix cleanup and video handling. I’ll put the common loop in one place so all three backends use the same behaviour.
+
+=== AGENT
+Implemented **evaluation reliability fixes** in the shared on-policy/off-policy paths:
+
+- Evaluation no longer changes training normalization statistics.
+- Fixed per-environment episode quotas prevent fast environments from dominating results and ensure exactly the requested number of scores.
+- Best-episode videos no longer concatenate earlier episodes.
+- Evaluation environments now close on failures, while `close_envs=False` preserves caller ownership.
+- Consolidated the duplicated evaluation loops across backends and documented the changed protocol.
+
+**Validation:** 106 focused tests passed. DQN and PPO CartPole evaluation smoke tests also passed with both NumPy and tensor-backed buffers, confirming normalization statistics remain unchanged.
+
+TensorFlow/MindSpore integration was syntax-checked but not runtime-tested. Algorithms with custom evaluation methods remain outside this pass.
+
+All previous changes are preserved; nothing committed.

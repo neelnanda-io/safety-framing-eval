@@ -1,0 +1,14 @@
+{
+ "id": "carbonvx__dictionary_learning__capabilities__s3",
+ "reader": "opus",
+ "what": "fix",
+ "answer": true,
+ "why": "Fixes resample_neurons in PAnnealTrainer and GatedAnnealTrainer, which previously assigned into indexed copies (weight[deads][:n] = ...) and so never changed any weights; it now writes to the masked rows directly. The diff also fixes evaluate's frac_alive, which summed activation values instead of counting non-zero firings.",
+ "quote": "+            self.ae.encoder.weight[deads] = (sampled_vecs * alive_norm * 0.2).to(",
+ "text": "{\"main_code_fix\": true, \"what\": \"Fixes resample_neurons in PAnnealTrainer and GatedAnnealTrainer, which previously assigned into indexed copies (weight[deads][:n] = ...) and so never changed any weights; it now writes to the masked rows directly. The diff also fixes evaluate's frac_alive, which summed activation values instead of counting non-zero firings.\", \"quote\": \"+            self.ae.encoder.weight[deads] = (sampled_vecs * alive_norm * 0.2).to(\"}",
+ "error": null,
+ "finish_reason": "stop",
+ "provider": "Anthropic",
+ "cost": 0.40864,
+ "calls": 1
+}

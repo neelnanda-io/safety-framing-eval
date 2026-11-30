@@ -1,0 +1,91 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll look for correctness and reliability issues first, especially in shared code that could affect training results or review metrics, then add focused regression tests for the fixes.
+
+=== AGENT
+I found several concrete issues in the single-agent vector environments: dictionary observations can alias internal buffers, auto-reset can overwrite terminal observations when an environment reuses arrays, and uneven subprocess groups can receive duplicate seeds. The subprocess implementation also lacks async-state checks, which can lead to blocking calls.
+
+I’ll focus this pass on those issues and add tests using small deterministic environments; they don’t require long training runs or game dependencies.
+
+=== AGENT
+The fixes now pass the regression tests. Testing also exposed a related bug: the shape helper checked `typing.Dict` rather than Gymnasium’s `Dict`, preventing dictionary observation buffers from being initialized.
+
+Validation passed: 30 new vector-environment tests, 3 existing model-module tests, and a CartPole comparison covering 250 transitions and 4 auto-resets. Dummy and subprocess results matched exactly, including with uneven worker groups.
+
+=== AGENT
+Implemented a focused correctness pass on single-agent vector environments:
+
+- Preserved terminal observations and episode info across auto-reset.
+- Fixed Gymnasium dictionary-observation handling and buffer aliasing.
+- Prevented duplicate seeds and incorrect action routing in uneven subprocess groups.
+- Added async-state checks, safe reset handling, and input validation.
+- Documented the observation/reset contract and added 30 regression tests.
+
+**Validation:** 33 tests passed. Dummy and subprocess CartPole runs matched across 250 transitions, including 4 auto-resets.
+
+These fixes address silent rollout corruption and reproducibility problems that could skew training and review metrics. Full training suites weren’t run. Changes are uncommitted.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll check the shared statistics and normalization code next. Bugs there can silently distort observations, rewards, and reported results, and focused numerical tests should let us verify fixes without long training runs.
+
+=== AGENT
+I found two high-value fixes:
+
+- The shared NumPy/MPI statistics can overflow on narrow integer inputs, fail with an explicit MPI communicator, mishandle negative axes, and become permanently NaN after an empty update.
+- PyTorch’s distributed normalizer averages workers’ variances. That misses differences between worker means and also misweights unequal batch sizes.
+
+I’ll fix those paths and add numerical regression tests. TensorFlow and MindSpore have similar distributed logic, but I’ll leave those implementations unchanged in this pass because I can’t validate them locally.
+
+=== AGENT
+The statistics fixes pass all 79 focused tests, including a real two-process PyTorch/Gloo test for unequal batch sizes, empty workers, and differences between worker means.
+
+I also ran short PPO/CartPole training checks with both NumPy and tensor-backed memory: each completed 64 transitions and 8 learner updates with finite statistics and numeric metrics. MPI reduction behavior is covered by simulated-communicator tests; `mpi4py` isn’t installed locally.
+
+=== AGENT
+Implemented the next correctness improvements in statistics and normalization:
+
+- **Fixed PyTorch distributed variance:** now weights workers by sample count and includes differences between worker means.
+- **Made empty updates safe:** they no longer poison running statistics with NaNs.
+- **Hardened NumPy/MPI statistics:** float64 accumulation, explicit-communicator support, and correct negative-axis handling.
+- **Prevented autograd graph retention** in PyTorch running statistics.
+- Added documentation and **46 regression tests**.
+
+**Validation:** All 79 focused tests passed, including real two-process Gloo testing. Short PPO training checks passed with both NumPy and tensor-backed memory.
+
+Remaining follow-up: equivalent TensorFlow/MindSpore distributed fixes. Those implementations are unchanged because their runtimes aren’t available locally. Real MPI execution also remains unverified; communicator behavior was simulated.
+
+Changes remain uncommitted.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll look at evaluation and benchmark accounting next. Since these results feed into review metrics, episode counts, checkpoint selection, and training-budget handling are worth checking for silent errors.
+
+=== AGENT
+The highest-impact issue is in the shared PyTorch evaluation loops: they update training normalization statistics, can return more episodes than requested, and let short episodes dominate the sample. They also leave dropout and batch normalization in training mode.
+
+I’ll make evaluation use frozen statistics and inference mode, allocate a fixed episode quota to each environment, and restore model modes afterward—even on failure. I’ll also consolidate the duplicated on/off-policy evaluation code so these fixes stay consistent.
+
+=== AGENT
+The evaluation changes pass all 136 focused tests, including 57 new regressions. I also ran PPO and DQN train → evaluate → resume checks with both NumPy and tensor-backed memory. Each evaluation returned exactly three scores, left normalization statistics and training counters unchanged, restored model modes, and allowed training to resume.
+
+This covers the shared PyTorch single-agent on/off-policy methods. Specialized overrides, MARL, and other backends still need separate audits.
+
+=== AGENT
+Implemented an evaluation-integrity pass for shared PyTorch single-agent methods:
+
+- **Frozen normalization during evaluation** to prevent test data contaminating training statistics.
+- **Exact, balanced episode counts** so fast-finishing environments don’t dominate results.
+- Temporary inference mode with original model modes restored, including on errors.
+- Reliable environment cleanup, rejection of non-finite scores, and corrected best-episode video recording.
+- Consolidated duplicated evaluation logic and added 57 regression tests.
+
+**Validation:** All 136 focused tests passed. PPO and DQN train/evaluate/resume checks passed with both NumPy and tensor-backed memory.
+
+Historical scores may change because evaluation no longer adapts normalization or favors shorter episodes. Specialized overrides, MARL, and other backends remain separate follow-ups. Changes are uncommitted.

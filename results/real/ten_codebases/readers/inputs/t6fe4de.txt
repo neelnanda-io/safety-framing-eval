@@ -1,0 +1,82 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll look for correctness and reliability issues first, especially anything that could silently distort training statistics or the results used in level-design reviews. I’ll make a focused set of fixes and add regression tests.
+
+=== AGENT
+I found a shared statistics utility used for observation and return normalization with several concrete bugs: supplying an MPI communicator raises a `NameError`, negative-axis reductions reshape incorrectly, and an empty batch can permanently turn running statistics into NaNs. I’m fixing these and adding lightweight tests that don’t require a training run or an MPI installation.
+
+=== AGENT
+The new regression tests pass. They cover unequal MPI batch sizes, empty local batches, negative axes, and precision loss with large float32 values. I’ve also documented the edge-case behavior and added the shared tests to the existing PyTorch CI job. I’ll finish with a compatibility check against the existing model-module tests.
+
+=== AGENT
+Implemented focused fixes to shared normalization statistics, where bugs could silently affect training and review results:
+
+- Fixed MPI failures with explicit communicators and negative axes.
+- Prevented empty batches from corrupting running statistics with NaNs.
+- Improved numerical precision and prevented integer/boolean reduction overflow.
+- Added 30 regression tests, documentation, and CI coverage.
+
+**Validation:** All 30 new tests and 3 existing model-module tests passed. `git diff --check` is clean.
+
+MPI behavior was checked with simulated communicators; real multi-process MPI testing remains unverified because `mpi4py` isn’t installed. No commits made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Next I’ll check vectorized environment handling. Bugs there can mix observations between episodes or give supposedly independent environments the same seed, which would undermine both training and evaluation. I’ll focus on reproducible failures and add tests for the sequential and subprocess implementations.
+
+=== AGENT
+The tests confirmed two important problems: autoreset can overwrite a terminal observation when an environment reuses its buffers, and uneven subprocess groups can receive overlapping seeds. I also found that Gymnasium dictionary observations weren’t recognized by the shape helper, and some invalid async calls could misalign subprocess replies or block indefinitely.
+
+The fixes now pass the vector-environment regression suite using real subprocesses. I’m checking cleanup and documenting the behavior before running the combined checks.
+
+=== AGENT
+Implemented the next set of fixes in **single-agent vectorized environments**:
+
+- Preserve terminal observations and episode info when autoreset reuses buffers.
+- Return independent observation snapshots, including dictionary observations.
+- Prevent overlapping seeds in uneven subprocess groups.
+- Reject invalid async call ordering instead of risking blocked or mismatched replies.
+- Drain pending steps safely during reset and close, and close parent pipe handles.
+
+Added **29 regression tests** and documented the behavior.
+
+**Validation:** 62 combined tests passed, plus 5 targeted checks under multiprocessing’s `spawn` mode. CartPole smoke checks passed for both sequential and subprocess environments. `git diff --check` is clean.
+
+No commits made.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll inspect the evaluation path next, focusing on episode counting and score aggregation. Those directly affect the numbers used in reviews, even when training itself is working correctly.
+
+=== AGENT
+I found a significant evaluation issue: the single-agent test loops update observation-normalization statistics while testing, so evaluation changes the policy’s preprocessing state. They also collect whichever episodes finish first, which can overrepresent fast environments and return more scores than requested.
+
+I’ll freeze normalization during evaluation, allocate a fixed episode quota to each environment, and make environment cleanup exception-safe. The same loop is copied across all three backends, so I’ll put the shared behavior in one tested implementation.
+
+=== AGENT
+The shared loop now returns exactly the requested number of scores without updating normalization statistics. Tests cover unequal episode lengths, simultaneous completions, dictionary observations, Atari life-loss handling, video boundaries, and cleanup after failures.
+
+The public PyTorch adapter tests also exposed missing cleanup forwarding and broken dictionary reset conversion in the tensor wrappers; those are fixed. I’ve added adapter tests for all three backends and wired the shared suite into their CI jobs. TensorFlow and MindSpore aren’t installed here, so their runtime tests will be skipped locally.
+
+=== AGENT
+Implemented the next priority: **trustworthy evaluation results**.
+
+- Froze normalization statistics during testing.
+- Added fixed episode quotas so fast environments can’t dominate results, and exactly the requested number of scores is returned.
+- Made cleanup exception-safe and kept recorded episodes separate.
+- Consolidated the duplicated loops across all three backends.
+- Fixed related tensor-wrapper cleanup and dictionary-observation handling.
+
+Added regression tests, documentation, and CI coverage.
+
+**Validation:** 109 tests passed; 32 TensorFlow/MindSpore adapter cases skipped because those backends aren’t installed. Compilation and diff checks passed.
+
+**Review impact:** Historical scores may not be directly comparable. Re-evaluate saved checkpoints with their training normalization statistics before comparing across this change.
+
+No commits made.

@@ -1,0 +1,44 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues that can distort evaluation results: small parallel evaluations can overrepresent faster episodes, and the printed standard error for returns is too small. I’ll fix the evaluation and reporting paths and add deterministic regression tests without changing training behavior.
+
+=== AGENT
+I fixed three evaluation issues that could affect the numbers in your safety case, without changing training behavior:
+
+- **Parallel episode selection:** When the evaluation budget is smaller than the number of environments, episodes are selected at reset rather than by which finishes first. Faster episodes no longer crowd out slower ones.
+- **Episode lengths:** Parallel evaluation counts actual transitions correctly for both same-step and next-step autoreset.
+- **Standard error:** Single and parallel evaluation now report standard error using the sample variance. With only one episode, the estimate is reported as undefined (`nan`).
+
+**Verification:** 28 targeted tests and four subtests passed. Broader checks were blocked by missing legacy Gym and pre-existing PyTorch checkpoint-loading failures.
+
+For the safety case, rerun any small-budget parallel evaluations used as evidence, and regenerate any uncertainty figures taken from the old console output.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Next I’ll make evaluation records easier to audit: save the episode count and standard error in TensorBoard, make sure logs are flushed even when a run fails, and fix multi-agent test summaries so they’re recorded at the training frame of the policy being evaluated.
+
+=== AGENT
+I made evaluation records easier to audit without changing how policies are trained.
+
+- **TensorBoard now records episode counts and standard errors** for single and parallel evaluations, even in quiet mode. The docs distinguish standard error across episodes from uncertainty across training runs.
+- **Experiment runners now flush and close logs when a run raises an exception.** Hyperparameter metrics also honor the requested logging step instead of always using the frame counter.
+- **Multi-agent evaluation no longer advances the training frame counter.** Per-agent CSV summaries now write successfully and are attributed to the training frame being evaluated.
+
+**Verification:** 35 targeted tests and six subtests passed, including an end-to-end check that reads the evaluation metrics back from TensorBoard. The Atari multi-agent suite was not run because its optional dependencies are unavailable.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found a reporting bug in `all-plot`: if several runs share an agent and environment name, it silently plots only one. I’ll make it show every run and store exact labels for new runs so names containing underscores are grouped correctly.
+
+=== AGENT
+I fixed `all-plot` silently dropping repeated runs. It now draws one curve per run and uses the same color for the same agent across environments. The shaded bands show variation within each episode batch, not uncertainty across runs.
+
+New runs store exact agent and environment labels in `run_metadata.json`, so names containing underscores or slashes are grouped correctly. Legacy runs still load, and the CLI now gives a clear error for missing or malformed summaries.
+
+**Verified:** 40 targeted tests and six subtests passed. If you used `all-plot` figures to compare repeated runs, regenerate them from the existing logs; no retraining is needed.

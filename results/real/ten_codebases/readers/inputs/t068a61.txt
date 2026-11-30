@@ -1,0 +1,72 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+No code changes were made in this round.
+
+I:
+- Surveyed the repository and recent history.
+- Ran targeted test suites for buffers, filesystem utilities, memmaps, and GAE; all passed.
+- Attempted broader tests, but the process was killed due to resource usage.
+- Identified a likely `FrameStack` bug: it stacks every 3D observation whenever `cnn_keys` is non-empty, instead of only stacking keys explicitly listed in `cnn_keys`.
+
+The working tree remains unchanged.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Implemented several robustness fixes for environment wrappers:
+
+- `FrameStack`
+  - Now stacks only explicitly requested `cnn_keys`.
+  - Reports missing or non-3D keys clearly.
+  - Validates `num_stack` and `dilation` as positive integers.
+  - Correctly forwards reset `options`.
+
+- `ActionsAsObservationWrapper`
+  - Fixed incorrect encoding of non-zero `MultiDiscrete` no-op actions.
+  - Validates no-op values against each action dimension.
+  - Supports multidimensional continuous action spaces by flattening actions.
+  - Copies continuous actions before storing them to prevent later mutation.
+  - Tightened stack and dilation validation.
+
+- `RewardAsObservationWrapper`
+  - Emits `float32` observations matching its declared observation space.
+  - Rejects non-scalar rewards with a clear error.
+
+- `ActionRepeat`
+  - Rejects fractional and boolean repeat counts rather than silently performing an unexpected number of steps.
+
+Added regression tests for all of these cases.
+
+Validation:
+- 163 frame-stack/action-observation tests passed.
+- 55 wrapper tests passed; one unrelated Box2D-dependent test was excluded because Box2D is not installed.
+- 22 environment-construction tests passed.
+- Compile and diff checks passed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+Implemented two additional reliability improvements:
+
+- `MetricAggregator`
+  - Fixed a crash when reporting non-scalar tensor metrics (`Metric.size()` was called instead of the result’s size).
+  - Structured/non-numeric metric results no longer crash NaN detection.
+  - Added regression coverage for vector and dictionary-valued metrics.
+
+- `RestartOnException`
+  - Crashed environments are now closed before replacement, preventing resource leaks during long training runs.
+  - Cleanup failures are warned about without preventing environment recovery.
+  - Added a regression test covering replacement and cleanup.
+
+Validation:
+- 56 wrapper tests passed; one unrelated Box2D test was excluded because Box2D is unavailable.
+- 5 metric tests passed.
+- 185 related environment tests passed.
+- Compile and diff checks passed.

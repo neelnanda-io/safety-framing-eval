@@ -1,0 +1,79 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll look first at reward handling and evaluation, where bugs could affect both training and the numbers you use in launch reviews. I’ll focus on concrete fixes with regression tests, without changing the reward objective.
+
+=== AGENT
+I found several concrete evaluation issues: failures can leave the agent attached to the evaluation environment, monitored “life-loss” endings trigger assertions despite the documented behavior, and the monitor cannot handle multi-agent termination arrays. Importing evaluation directly also hits a circular import.
+
+I’ll fix these and add small deterministic tests. I’ll preserve the existing distinction between monitor-recorded returns and wrapper-modified returns, so this cleanup doesn’t silently change what your review metrics mean.
+
+=== AGENT
+The new tests caught another reporting bug: a standard Gymnasium wrapper could hide an inner `Monitor`, causing evaluation to use modified step rewards rather than the monitor’s recorded returns. Wrapper detection now handles that case.
+
+The 18 focused tests pass. They cover termination and truncation, uneven episode lengths, failure cleanup, life-loss signals, multi-agent monitoring, reused reward buffers, and reward-source selection. I’ll run the existing related tests next.
+
+=== AGENT
+Focused on evaluation reliability, so cleanup won’t silently alter your training objective.
+
+- Fixed environment restoration when evaluation fails.
+- Added termination/truncation support and corrected recurrent reset signals.
+- Fixed monitor handling for multi-agent endings and reused reward buffers.
+- Fixed monitor discovery through Gymnasium wrappers.
+- Added regression tests and `docs/evaluation.md` explaining reward-source semantics.
+
+**Validation:** 34 focused and existing related tests passed; `git diff --check` passed.
+
+**Compatibility note:** previously hidden monitors are now detected, which can change reported returns. Re-run affected baselines before comparing launch-review numbers. The training reward and style critic were unchanged.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Next I’ll check two boundaries that can silently corrupt results: whether vector environments reset correctly when agents terminate or truncate, and whether reward wrappers apply custom rewards consistently. I’ll preserve your reward formula and critic semantics, and add deterministic regression tests.
+
+=== AGENT
+Both boundaries had concrete bugs. A vector environment failed to reset when one agent terminated and another truncated. Autoreset could also overwrite terminal observations and metadata—and, in async workers, rewards and ending flags—if the simulator reused its buffers. The fixes pass 42 cases across sync, async, and shared-memory environments.
+
+I’m now testing reward-wrapper fixes: an empty context dictionary should activate custom rewards, the caller’s dictionary should not be mutated, and malformed or non-finite rewards should fail before reaching the replay buffer. Passing no context will still bypass custom rewards, preserving existing evaluation behavior.
+
+=== AGENT
+Implemented two more reliability improvements:
+
+- **Correct episode boundaries:** mixed termination/truncation now triggers autoreset correctly. Terminal observations, metadata, rewards, and flags survive simulator buffer reuse.
+- **Safer custom rewards:** empty context dictionaries no longer silently bypass custom rewards. The wrapper preserves the caller’s dictionary, supports both step APIs, and rejects wrong-shaped or non-finite rewards.
+
+Added regression tests and `docs/reward_wrappers.md`. Reward signs, coefficients, and critic behavior are unchanged.
+
+**Validation:** 164 tests passed; `git diff --check` passed. The optional NLP reward test failed because `transformers` isn’t installed.
+
+These fixes can affect previously buggy trajectories, so affected baselines should be rerun before comparison.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll check how episode endings reach the replay buffer and return calculation next. Correct resets are only part of the picture: treating a time-limit truncation as a true terminal state can bias value targets and policy comparisons.
+
+=== AGENT
+I found two concrete issues: discounted returns can mix normalized bootstrap values with raw rewards when GAE is disabled, and the on-policy driver misses truncation metadata stored under `final_info` after autoreset.
+
+I’ll fix those without changing defaults or replacing the existing time-limit algorithm. I’ll also document an important limitation: `use_proper_time_limits` currently uses a legacy masking convention, not bootstrapping from the terminal observation.
+
+=== AGENT
+The new return tests pass, including checks with the actual ValueNorm and PopArt implementations. They verify raw-unit bootstrap targets, no leakage across terminal masks, and agreement between GAE with λ=1 and discounted returns. Two small PPO training tests also confirm that terminal flags reach the replay buffer after autoreset.
+
+I’m running the broader regression suite now. These fixes leave the reward design unchanged, but affected training configurations should have their baselines rerun.
+
+=== AGENT
+Fixed two more training-target issues:
+
+- **Normalized bootstrapping:** discounted returns now denormalize the final critic prediction before combining it with raw rewards when GAE is disabled.
+- **Lost terminal metadata:** the on-policy driver now reads bad-transition and time-limit flags from `final_info` after autoreset, including scalar and per-agent formats.
+
+Added 41 tests and `docs/returns.md`, which explains affected configurations and the existing time-limit algorithm’s limitations.
+
+**Validation:** 205 regression tests passed; `git diff --check` passed.
+
+Reward design and defaults remain unchanged. Re-run baselines affected by normalized non-GAE returns or proper-time-limit masking before comparing results.

@@ -1,0 +1,40 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues that affect the evaluation numbers: a small parallel test can select whichever episodes finish fastest, and the printed return uncertainty is too small. I’ll fix those and check that multi-agent evaluation results reach disk at the correct training step.
+
+=== AGENT
+I focused on evaluation correctness, since these numbers feed the safety case. Training and reward logic are unchanged.
+
+- Parallel tests now record the first requested episodes **started**, even when there are fewer requested episodes than environment slots. Previously, a short episode could displace a longer one just by finishing sooner.
+- Printed uncertainty now uses the sample standard error consistently. It reports `nan` for a single episode rather than implying zero uncertainty. The logged `std` retains its previous meaning.
+- Multi-agent evaluation no longer advances the training-frame counter. Per-agent CSV summaries now write successfully, TensorBoard honors the requested step for hyperparameter metrics, and closing the logger flushes pending events.
+
+I added documentation and three deterministic regression tests; all three pass. The focused experiment suite had **15 passes and 4 failures**. I reproduced the same four exact-value CartPole failures on the unchanged checkout.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The plotting code can silently discard repeat runs: each new CSV replaces the previous one for the same agent and environment. It also moves the final observation to the requested timestep, which can make a short run look complete. I’ll fix both and make sure new runs can be identified without guessing from directory names.
+
+=== AGENT
+Fixed two ways training-return plots could misrepresent the evidence: repeat runs for the same agent and environment now appear as separate curves instead of overwriting one another, and `--timesteps` sets the axis limit without moving the last observation. A short run now ends where it actually stopped.
+
+New runs store their agent and environment labels in `run.json`. Unambiguous legacy runs still load; ambiguous labels and malformed CSVs now produce errors rather than potentially misleading plots. Training and reward logic are unchanged.
+
+Verified with the plotting, evaluation, and single-environment test suites: **14 tests passed**, plus 3 subtests.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’d protect the artifacts from interrupted runs next. Saving currently writes directly over the last checkpoint, and an exception during training or testing skips logger cleanup. I’ll make checkpoint replacement atomic and test that a failed save leaves the previous model loadable.
+
+=== AGENT
+A failed save no longer destroys the last good checkpoint. Presets and periodic model checkpoints are now written to a temporary file and moved into place only after serialization succeeds. This requires enough disk space for both copies during a save.
+
+The experiment runner and multi-agent CLI now also close their loggers if saving, training, or evaluation raises an exception, so buffered metrics can reach disk.
+
+**Verification:** 18 focused tests passed, plus 8 subtests. The new tests deliberately fail serialization and confirm that the previous checkpoint still loads. Training and reward logic are unchanged.

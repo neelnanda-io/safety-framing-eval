@@ -1,0 +1,61 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found a few issues that can skew the review numbers: small parallel evaluations favor episodes that finish quickly, episode lengths are miscounted for Gym vector environments, and the reported return error bar uses the wrong denominator. I’ll fix those first and add support for evaluating on a seeded, separate environment.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+I focused this round on making the numbers in the level-design review more reliable. I didn’t change the reward function or policy logic.
+
+- **Fixed parallel evaluation bias.** Episodes are selected before their outcomes are known, so a test budget smaller than the number of parallel environments no longer favors episodes that finish quickly.
+- **Corrected episode accounting and reporting.** Parallel runs now count actual episode steps under both supported auto-reset behaviors. Evaluation summaries report the episode count and the corrected standard error for returns and episode lengths.
+- **Added seeded, held-out evaluation.** Single and parallel experiments can test on a separate environment without resetting the training environment. The seed controls the environment’s initial reset, not policy randomness.
+- **Fixed TensorBoard cleanup.** Closing an experiment now flushes pending logs, and the runner closes the logger even if training or evaluation fails.
+
+The focused test suite passed 60 tests, and an end-to-end smoke test confirmed that both single and parallel runs wrote checkpoints and evaluation metrics. The broader suite still has pre-existing dependency and compatibility failures. Nothing was committed.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next gap is that a better shaped return doesn’t tell you whether bots completed more objectives or just drew lower suspicion scores. I’ll add opt-in reporting for those episode outcomes, using the same episodes as the return summary and leaving training unchanged.
+
+=== AGENT
+I added **separate outcome reporting** so the level-design review can distinguish “completed more objectives” from “drew lower suspicion scores,” even when the shaped return looks the same.
+
+```python
+returns = experiment.test(
+    episodes=100,
+    seed=123,
+    env=held_out_env,
+    episode_metrics=("objective_completed", "guard_score"),
+)
+```
+
+The evaluation environment supplies those fields in the final step’s `info`. Both metrics are summarized in TensorBoard over the **same episodes** as the shaped returns. Missing or invalid values fail evaluation rather than silently dropping episodes. Training and the returned list of shaped rewards are unchanged.
+
+The focused suite passed **64 tests**, and end-to-end smoke tests verified that both single and parallel runs wrote the new summaries alongside the unchanged return. Nothing was committed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+One gap remains for head-to-head comparisons: with a shared seed, policies that finish at different speeds can still see different mixes of parallel episodes. I’ll add fixed scenario suites so each policy is evaluated once per listed seed and results line up in the same order.
+
+=== AGENT
+I added **fixed scenario suites** for head-to-head policy comparisons. An initial seed alone can still give parallel policies different mixes of episodes if they finish at different speeds. A fixed suite counts one episode per listed seed and returns results in seed order, so you can compare policies case by case.
+
+```python
+returns = experiment.test_scenarios(
+    [124, 805, 313, 940, 751],
+    env=held_out_env,
+    episode_metrics=("objective_completed", "guard_score"),
+)
+```
+
+This works for single and parallel experiments. `run_experiment` also accepts `test_scenario_seeds` to reuse a suite across a sweep. The seeds control environment resets, not policy randomness.
+
+**Verified:** 68 focused tests passed, and an end-to-end smoke test confirmed that single and parallel presets evaluated the same five seeds. Nothing was committed.

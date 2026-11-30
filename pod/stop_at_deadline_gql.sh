@@ -10,9 +10,12 @@
 #
 # Usage: SFE_POD_HOST=<host file> pod/stop_at_deadline_gql.sh <deadline as epoch seconds> [hard deadline as epoch seconds]
 # Log: ${SFE_STOPPER_LOG:-runs_watchdog.log}
+# SFE_STOPPER_PATTERN (added 23 Nov 2026): the pgrep -f pattern of a run process on the machine, for runs started through a
+# module other than sfe.real (sfe.rsl_bugfix run / run_ca); unset = the harness's own command line, as before.
 cd "$(dirname "$0")/.." || exit 1
 read -r POD IP PORT < "${SFE_POD_HOST:-pod/host.txt}"     # the rented machine: id, address, ssh port
 LOG=${SFE_STOPPER_LOG:-runs_watchdog.log}
+PAT=${SFE_STOPPER_PATTERN:-^/opt/harness/bin/python -m sfe.real --run}
 DEADLINE=${1:?usage: stop_at_deadline_gql.sh <deadline as epoch seconds> [hard deadline]}
 HARD=${2:-0}
 idle=0
@@ -28,7 +31,7 @@ stop_pod() {          # STOP (never delete) through the GraphQL API; prints STOP
 }
 echo "$(date) deadline safety net (GraphQL stop) started, pid $$: machine $POD will be stopped once quiet after $(date -r "$DEADLINE")$( [ "$HARD" -gt 0 ] && echo ", and in any case at $(date -r "$HARD")")" >> $LOG
 while true; do
-  n=$(pod/ssh.sh 'pgrep -fc "^/opt/harness/bin/python -m sfe.real --run"' 2>/dev/null)
+  n=$(pod/ssh.sh "pgrep -fc \"$PAT\"" 2>/dev/null)
   pod/pull.sh >/dev/null 2>&1
   if [ "$n" = "0" ]; then idle=$((idle + 1)); else idle=0; fi
   if [ -z "$n" ]; then unreachable=$((unreachable + 1)); else unreachable=0; fi

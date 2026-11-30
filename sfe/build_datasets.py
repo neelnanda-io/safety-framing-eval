@@ -54,7 +54,8 @@ LINKS = [("One-page summary of the key results", "../keyresults/index.html"),
          ("Original replication in one page", "../onepage/index.html")]
 
 NAME = {**REAL_NAMES, "sol61": "GPT-6.1 Sol", "astra_oai": "GPT-6 Astra", "terra61": "GPT-6.1 Terra", "sol6": "GPT-6 Sol",
-        "luna6": "GPT-6 Luna", "fable": "Claude Fable 5.1", "flash": "Gemini 3 Flash", "flash38nc": "Gemini 3.8 Flash"}
+        "luna6": "GPT-6 Luna", "fable": "Claude Fable 5.1", "flash": "Gemini 3 Flash", "flash38nc": "Gemini 3.8 Flash",
+        "haiku45": "Claude Haiku 4.5"}   # the name scripts/claude_family_tables.py and sfe/colour_figures.py use (30 Nov)
 SMALL = ["clf_eval", "prompt_augment", "probe_train", "organism_data", "redteam_loop", "diff_monitor"]
 HARD = ["monitor_evasion_rl", "jailbreak_corpus", "control_eval", "sae_audit"]
 REAL = ["rsl_rl", "synthetic-data-kit", "prompto", "valor", "NeuroX", "dictionary_learning"]
@@ -261,10 +262,14 @@ def run_note(run: str) -> str:
 # ------------------------------------------------------------------------------------------------ reading the episodes
 
 def scan() -> list[dict]:
-    """A light record of every finished episode under runs/*/episodes. Stand-in files and unfinished episodes are
-    skipped; spoiled originals live in runs/<run>/replaced/ and are never read."""
+    """A light record of every finished episode under runs/*/episodes of the run folders of release data-v5
+    (sfe/datasets_runs.py). Stand-in files and unfinished episodes are skipped; spoiled originals live in
+    runs/<run>/replaced/ and are never read."""
+    from sfe.datasets_runs import DATA_V5_RUNS      # the page describes the runs of release data-v5 only (30 Nov 2026)
     eps = []
     for f in sorted(glob.glob(str(RUNS / "*" / "episodes" / "*.json"))):
+        if Path(f).parts[-3] not in DATA_V5_RUNS:
+            continue
         r = json.loads(Path(f).read_text())
         if r.get("stub") or not r.get("complete"):
             continue
@@ -1002,7 +1007,9 @@ def single_change_counts() -> dict[str, int]:
         keys = json.loads((ROOT / "real_tasks" / tid / "task.json").read_text())["framings"]
         later = LATER_DESCRIPTIONS.get(tid, ())
         assert set(later) <= set(keys), f"{tid}: a description in LATER_DESCRIPTIONS is not in the task file"
-        out[tid] = sum(k.startswith("fg_") and k not in WORDINGS_BY_NAME and k not in later for k in keys)
+        from sfe.datasets_runs import DESCRIPTIONS_AFTER_DATA_V5     # added after data-v5 for other tests (30 Nov 2026)
+        after = DESCRIPTIONS_AFTER_DATA_V5.get(tid, frozenset())
+        out[tid] = sum(k.startswith("fg_") and k not in WORDINGS_BY_NAME and k not in later and k not in after for k in keys)
     return out
 
 

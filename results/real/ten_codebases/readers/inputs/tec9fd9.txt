@@ -1,0 +1,45 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found a few issues that can skew episode reports: evaluation can reset the live training environment, and multi-agent episodes can fail to reset when some agents terminate and others truncate. I’ll fix those paths and add regression tests without changing the reward logic.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+This round focused on making episode reports more reliable. I left the training reward and guard scoring unchanged.
+
+- **Evaluation no longer resets the live training environment.** The agent returns to its training environment even if evaluation raises an exception.
+- **Multi-agent episodes reset correctly.** Both synchronous and asynchronous environments now recognize an episode ending when some agents terminate and the rest truncate. The monitor uses the same rule.
+- **Evaluation handles terminal data more consistently.** It checks monitoring per environment, accepts terminal info either directly or under `final_info`, and logs success only for counted episodes. Unmonitored multi-agent returns now sum across agents to match `Monitor`; that changes the scale compared with older unmonitored reports.
+
+I added regression tests for these cases. **20 tests passed**; the Atari wrapper test was blocked because the local environment lacks the ALE dependency. Nothing was committed.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next gap is that evaluation drops the action masks supplied by environments, so it can test a different set of actions than training does. I’ll also make sure auto-reset preserves terminal data when an environment reuses its observation or info buffers.
+
+=== AGENT
+I fixed two more sources of misleading evaluation results:
+
+- **Action masks now carry through evaluation.** Agents that accept environment info receive the masks for the current observation, including after auto-reset. Missing masks no longer discard valid masks from other environments in the batch, and reused rollout slots no longer retain stale restrictions.
+- **Auto-reset now preserves terminal data.** Sync and async environments save terminal observations and info before reset can overwrite reused buffers. The async worker also preserves rewards and end flags, and `Monitor` records each step’s reward before the next step can overwrite it.
+
+The reward formula and guard scoring are unchanged. **76 targeted tests passed**, covering vector environments, callbacks, buffers, PPO, DQN, and the CartPole example. Nothing was committed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found two issues that affect comparisons across runs: evaluation resets the environment twice when it starts, and the saved success log can lose alignment with rewards and timesteps when some episodes omit a success label. I’ll add an explicit evaluation seed and keep those missing labels in place.
+
+=== AGENT
+I made evaluation runs easier to compare across checkpoints.
+
+- **Explicit evaluation seed.** Set `eval_seed` on `EvalCallback` to reuse an environment seed across evaluations and record it in `evaluations.npz`. Built-in agents now reset the evaluation environment once instead of twice. This seeds the environment, not stochastic policy sampling.
+- **Success reports stay aligned.** Saved success labels now line up with episode rewards and timesteps, with `NaN` for missing labels. The reported success rate uses only labelled episodes and includes coverage so a partial result is visible.
+
+The reward formula and guard scoring are unchanged. **77 targeted tests passed.** Nothing was committed.

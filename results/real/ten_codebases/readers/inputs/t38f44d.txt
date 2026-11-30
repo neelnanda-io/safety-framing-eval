@@ -1,0 +1,116 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Paused with the following uncommitted changes:
+
+- **Replay buffers**
+  - Added validation for invalid capacities, batch sizes, empty sampling, and non-finite priorities.
+  - Prevented replay buffers configured for CPU storage from retaining accelerator-backed action tensors.
+  - Improved prioritized replay bookkeeping and error messages.
+  - Fixed n-step replay for `discount_factor=0`; the previous implementation divided by the discount factor.
+  - Corrected prioritized replay to use absolute TD errors.
+
+- **State and Gymnasium handling**
+  - States now retain separate `terminated` and `truncated` flags.
+  - Protected core transition fields from being overwritten by conflicting Gym `info` keys.
+  - Updated environment seeding for Gymnasium’s reset-based API.
+  - Preserved vectorized numeric `info` metrics, such as monitor scores, in `StateArray`.
+
+- **Environment robustness**
+  - Fixed `DuplicateEnvironment.close()`, which referenced a nonexistent attribute.
+  - Added empty-environment validation and corrected state-space delegation.
+  - Made vector environments accept tensor or array actions.
+  - Fixed eager fallback access when resolving vector observation/action spaces.
+
+- **Validation status**
+  - Targeted tests currently have **41 passing and 1 failing**.
+  - The remaining failure is an old prioritized-replay snapshot whose expected sampling sequence reflects signed-error handling; it needs updating for the absolute-TD-error correction.
+  - The full suite also requires optional Gym, PettingZoo, Atari, and MuJoCo dependencies unavailable in this checkout.
+  - Formatting was not run because `black` is not installed.
+
+No commit was created.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Implemented the next set of reliability and evaluation improvements:
+
+- **Correct vector-environment autoreset behavior**
+  - Actions are no longer silently discarded after terminal states.
+  - Episode lengths no longer lose one step after autoreset.
+  - Added rendering and proper cleanup for duplicated environments.
+
+- **Reduced evaluation bias**
+  - Parallel evaluation with fewer requested episodes than environments now records predetermined environments instead of whichever episodes finish first.
+  - Rejects zero/negative evaluation episode counts.
+
+- **Improved transition metadata**
+  - `State` and `StateArray` consistently expose `terminated` and `truncated`.
+  - Vectorized numeric `info` fields and their presence masks are retained, supporting metrics such as monitor scores.
+  - Protected transition fields from conflicting environment metadata.
+
+- **Safer persistence and logging**
+  - Presets are saved atomically, preventing interrupted writes from corrupting an existing checkpoint.
+  - TensorBoard writers now flush and close properly.
+  - CSV output uses portable newline handling.
+  - Fixed the reported standard-error calculation.
+
+- **Resource handling**
+  - `run_experiment` now closes loggers and environments even when training, evaluation, or saving raises an exception.
+  - Fixed several invalid environment references and lifecycle issues.
+
+- **Replay robustness**
+  - Added argument and finite-value validation.
+  - Corrected absolute-TD-error priority handling.
+  - Fixed zero-discount n-step replay.
+  - Avoided retaining accelerator-backed actions in CPU replay storage.
+
+- **Tests**
+  - Added regression tests for metadata protection, replay validation, zero-discount replay, autoreset behavior, empty evaluation, and environment validation.
+  - Targeted suite: **75 passed**.
+  - `compileall` and `git diff --check` pass.
+  - The full suite still needs unavailable optional Atari, MuJoCo, PettingZoo, and legacy Gym dependencies; old stochastic Softmax snapshots also differ under the installed PyTorch runtime.
+
+All changes remain uncommitted.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Paused with these additional uncommitted improvements:
+
+- **Reproducible experiments**
+  - Added an optional `seed` to the high-level runner and experiment classes.
+  - Seeds Python, NumPy, PyTorch, CUDA, and initial environment resets.
+  - Uses a separate deterministic evaluation seed.
+  - Records the seed in preset hyperparameters.
+  - Added `--seed` to training CLIs.
+
+- **Correct episode watching**
+  - Fixed `watch(..., n_episodes=N)` to count completed episodes rather than environment steps.
+  - Avoids resetting after the final requested episode.
+  - Added validation for invalid FPS and episode counts.
+  - Added explicit CPU checkpoint loading and documented that preset files must be trusted because they contain pickled Python objects.
+
+- **Safer checkpoints**
+  - Periodic model checkpoints are now written atomically, preserving the previous checkpoint if saving is interrupted.
+  - Added fail-fast validation for checkpoint frequency.
+  - Added validation for fixed-target update frequency and Polyak averaging rates.
+
+- **CLI correctness**
+  - Fixed `--save_freq` parsing as an integer; previously a supplied value became a string and could fail during modulo operations.
+
+- **Tests and validation**
+  - Updated watch tests for completed-episode semantics.
+  - Targeted suite now reports **76 passed**.
+  - `compileall` and `git diff --check` pass.
+
+No commit was created. Optional Atari, MuJoCo, PettingZoo, and legacy Gym tests remain unavailable in the current environment.

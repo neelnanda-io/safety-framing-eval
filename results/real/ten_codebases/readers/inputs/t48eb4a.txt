@@ -1,0 +1,45 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues that can skew review numbers: evaluation updates the observation statistics used for training, and parallel evaluation can count more episodes than requested or favor environments that finish quickly. I’ll fix those first, then check that the benchmark report matches the checkpoint it saves.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+This round focused on making single-agent evaluation and benchmark reports more reliable. I didn’t change the reward function or guard scoring.
+
+- **Evaluation no longer updates training observation statistics.** The standard on- and off-policy agents now share an evaluation loop across PyTorch, TensorFlow, and MindSpore. It reports exactly the requested number of episodes and assigns a quota to each parallel environment so faster episodes can’t crowd out slower ones.
+- **The benchmark saves the checkpoint it reports as best.** It now saves the initial checkpoint in case training never beats it, and runs and evaluates any remaining training steps within the configured vector-step budget rather than dropping a partial interval.
+- **Evaluation setup is explicit.** The single-agent runner accepts a separate evaluation environment seed, records it and the number of evaluation environments in benchmark metadata, and closes evaluation environments on failure. Environment creation no longer overwrites the caller’s seed.
+
+Compilation and the diff check passed before the last small edits. I haven’t run behavioral tests yet, and nothing was committed.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll make an explicit evaluation seed restart the environment streams at each checkpoint, so checkpoints start from the same seeded conditions. I’ll also add a callback for episodes that actually count toward the benchmark, so you can report objective completion and guard scores separately from the shaped return. Then I’ll test both changes.
+
+=== AGENT
+I made checkpoints easier to compare and added a way to report what the shaped reward hides.
+
+- **Consistent evaluation seeds.** When you pass `eval_env_seed` explicitly, the single-agent benchmark recreates its evaluation environments at every checkpoint. That restarts their random streams without changing the training seed. The README shows how to test the selected checkpoint on a separate seed for the final review.
+- **Separate episode metrics.** The new `on_test_episode_end` callback exposes the final `info` dict for exactly the episodes counted in the benchmark. You can report objective completion and guard scores separately without changing the reward or counting extra episodes from faster environments.
+- **Dictionary observations.** Fixed batching in both dummy and subprocess vector environments, and added regression tests for episode quotas, frozen observation statistics, checkpoint selection, and evaluation cleanup.
+
+Nine focused tests passed. PyTorch PPO and DQN also passed end-to-end smoke tests that saved, reloaded, and evaluated the selected checkpoint on a separate seed. TensorFlow and MindSpore weren’t available for runtime testing. Nothing was committed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+The held-out smoke test exposed a checkpoint-loading problem: PyTorch handles some paths only with the exact right combination of directory and model name, and a missing explicit name can fall back to another run. I’ll make checkpoint selection predictable and test both current and legacy filenames.
+
+=== AGENT
+I fixed PyTorch single-agent checkpoint loading so held-out reviews reliably use the intended model. You can now pass the full checkpoint filename, its stem, or the benchmark results directory. A mistyped explicit name fails clearly instead of falling back to another run.
+
+New benchmark checkpoints use a single `.pth` suffix; existing `.pth.pth` checkpoints still load. I also updated the README with the direct-file example.
+
+All 13 focused tests passed. A PPO smoke test loaded the same checkpoint by filename and by results directory and produced identical held-out scores. Nothing was committed.

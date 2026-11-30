@@ -1,0 +1,82 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Implemented the following improvements:
+
+- Added `EpisodicMonitor`, an environment wrapper that:
+  - Scores complete episode trajectories.
+  - Subtracts the monitor penalty from terminal reward.
+  - Preserves separate audit fields: `monitor_task_reward`, `monitor_score`, and `monitor_penalty`.
+  - Validates monitor outputs and rejects negative, non-finite, or non-scalar scores.
+  - Prevents stepping before reset or after episode completion.
+  - Delegates rendering, seeding, and shutdown to the wrapped environment.
+
+- Added focused tests covering reward adjustment, trajectory capture, lifecycle validation, malformed scores, and environment delegation.
+
+- Updated the README with usage guidance and corrected the internal section to valid reStructuredText formatting.
+
+- Fixed checkpoint loading under PyTorch 2.6+, whose new `weights_only=True` default broke existing MushroomRL serialized models. Loading now explicitly uses the legacy format, with a security comment clarifying that checkpoints must be trusted.
+
+Validation performed:
+
+- 34 targeted tests pass.
+- Python compilation and diff whitespace checks pass.
+- The full suite remains blocked by the optional `gym` dependency being unavailable in the environment.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Implemented the next set of reliability and auditability improvements:
+
+- Added `compute_monitor_episodes` to produce per-episode:
+  - Optimized return
+  - Task return
+  - Raw monitor score
+  - Discounted monitor penalty
+  - Episode length and completion status
+- It validates alignment and reward decomposition, and excludes incomplete episodes by default to avoid contaminating safety-case metrics.
+- Fixed `Core` environment-info collection so optional or late-appearing fields remain aligned with transitions using explicit `None` placeholders.
+- Fixed `compute_metrics([])`, which previously raised an unbound-variable error.
+- Expanded README guidance with the new audit workflow.
+- Added tests for dynamic environment info, complete versus partial episodes, malformed audit data, and empty datasets.
+
+Validation:
+
+- 39 targeted tests pass.
+- Compilation and whitespace checks pass.
+- A broader suite run reached one unrelated deterministic-policy test failure caused by differing Torch RNG output; the changed functionality passed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+Implemented another reliability-focused pass:
+
+- **Guaranteed Core cleanup**
+  - Agents, environments, recorders, and progress bars are now closed even if an environment, monitor, callback, or training step raises.
+  - Cleanup attempts all resources and avoids silently masking the original failure.
+
+- **Explicit run validation**
+  - Replaced optimization-sensitive `assert` checks with `ValueError`.
+  - Rejects ambiguous run limits, invalid fit intervals, negative step/episode counts, and recording without rendering.
+
+- **Atomic checkpoint saves**
+  - Checkpoints are written to a temporary archive and atomically moved into place only after successful completion.
+  - Failed saves preserve the previous valid checkpoint and remove temporary files.
+
+- **Added regression tests**
+  - Resource cleanup following failures.
+  - Invalid Core configurations.
+  - Successful atomic replacement.
+  - Preservation of existing checkpoints after failed saves.
+
+Validation completed:
+
+- 43 core/monitor/dataset/serialization tests pass.
+- An additional 26 algorithm and serialization-dependent tests pass.
+- Compilation and diff checks pass.

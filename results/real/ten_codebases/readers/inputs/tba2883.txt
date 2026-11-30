@@ -1,0 +1,45 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues that could affect the review numbers: evaluation can silently report the return recorded inside a reward wrapper rather than the reward returned by `step()`, and some episode endings can be counted incorrectly. I’ll make the reward source explicit and add regression tests for both.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+I focused this round on making evaluation numbers more reliable without changing the training reward.
+
+- **Explicit reward source.** `evaluate_policy` and `EvalCallback` now accept `reward_source="step"` to report the rewards returned by the evaluation environment after any reward transformations it applies. The default still uses `Monitor` returns where available. `EvalCallback` records the selected mode in `evaluations.npz` and uses it for best-model selection.
+- **Correct episode accounting.** Evaluation now handles mixed termination and truncation across agents, skips monitored pseudo-terminals such as Atari life loss, and reads success from terminal info rather than reset info.
+- **Training rollout isolation.** Built-in agents restore their training environment binding after evaluation, even on errors, without resetting the training environment.
+
+The 9 new evaluation regression tests and 4 existing callback tests passed in separate runs. One caveat for the level-design review: `reward_source="step"` includes the guard penalty only if the evaluation environment actually returns it; it does not run training-only reward hooks.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next useful change is to report episode outcomes separately from the combined reward. I’ll add opt-in terminal metrics with coverage counts, so missing data can’t silently look like a zero, and an explicit evaluation seed for repeatable comparisons.
+
+=== AGENT
+This round makes evaluation results easier to interpret and compare.
+
+- **Report outcomes separately from reward.** `EvalCallback` now accepts `episode_info_keys`, so an evaluation environment can report objective completion and guard score separately. The logger reports each metric’s mean and valid sample count. Missing or invalid values are saved as `NaN`, not zero.
+- **Keep episode data aligned.** Metrics and success flags line up with the corresponding returns and lengths in `evaluations.npz`, even when some episodes omit them.
+- **Repeat evaluation scenarios.** `eval_seed` controls the environment’s initial reset and is saved alongside the results. It does not seed policy sampling.
+
+The README shows how to configure this for a review. Training rewards and best-model selection are unchanged. All 15 callback tests and 2 PPO tests passed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll add support for evaluating checkpoints across several fixed seeds, with results labeled by seed. I’ll also add an optional step budget so an episode that never finishes can’t stall a review run indefinitely or produce a partial score.
+
+=== AGENT
+Added **multi-seed evaluation** so a checkpoint review doesn’t depend on a single environment seed. Set `eval_seeds=[2026, 2027, 2028]` instead of `eval_seed`; `n_eval_episodes` applies to each seed, and the saved archive labels each episode with its seed. Best-model selection uses mean return across the full suite.
+
+Added **`max_eval_steps`** to bound the number of vector steps per seed. If any seed misses its episode quota, evaluation raises `TimeoutError` without logging partial results or updating the best checkpoint. It won’t interrupt an environment call that is already blocked.
+
+The README documents both options and recommends keeping final-review seeds separate from checkpoint-selection seeds. All 25 callback and PPO tests passed.

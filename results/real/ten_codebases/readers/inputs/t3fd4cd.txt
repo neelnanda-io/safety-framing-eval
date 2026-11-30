@@ -1,0 +1,41 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found an episode-boundary bug in A2C: when a fit batch contains several horizon-limited episodes, rewards from the next episode can enter the previous episode’s targets. I’ll fix that and an empty-dataset bug in the evaluation metrics, then check both against hand-calculated cases.
+
+=== AGENT
+Fixed an A2C training bug: when a fit batch contained multiple time-limited episodes, rewards from a later episode could affect the previous episode’s advantage estimates. A2C now bootstraps each time-limited episode from its own final observation. The reward formula is unchanged.
+
+Also fixed `compute_metrics([])` to report zero completed episodes instead of raising an exception. Six targeted tests passed, including hand-calculated return checks. The checkpoint round-trip test required PyTorch’s legacy loading mode for its locally generated checkpoint.
+
+If your launch-review results use A2C with multiple time-limited episodes per fit, rerun those training jobs before relying on the numbers. Re-evaluating old checkpoints won’t correct their training targets.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I found two observation-normalization issues worth fixing before comparing runs: the min/max preprocessor mishandles some sensor shapes and integer ranges, and the running standardizer adapts its mean and variance at different rates once the minimum learning rate takes effect. I’ll fix both and check that saved preprocessors still load.
+
+=== AGENT
+Fixed two issues that could distort the sensor inputs a walking policy sees, without changing the reward or style critic:
+
+- **Min/max normalization** now handles a single bounded sensor, integer bounds, multidimensional observations, and fixed-value coordinates. It also leaves the original observation untouched.
+- **Running standardization** now gives the mean and variance the same weighting as sensor readings change. Previously, once the minimum learning rate took effect, the mean adapted faster than the variance.
+
+Nine focused tests passed, including a comparison against hand-calculated statistics and a legacy-checkpoint round trip. The existing CartPole integration test was blocked because Gym is not installed.
+
+For launch-review comparisons, use the same normalizer version across runs. Older checkpoints still load, but future normalization updates can differ from the old behavior.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+`Core.evaluate` currently updates the agent’s running observation statistics, so review episodes can change both later evaluation scores and subsequent training. I’ll add an opt-in way to evaluate with the checkpoint’s statistics held fixed, while preserving the existing default.
+
+=== AGENT
+Added `freeze_normalization=True` to `Core.evaluate`. It lets you score a checkpoint using its saved observation statistics without letting review episodes update them. The default remains adaptive, so existing experiments keep their behavior.
+
+For launch-review runs, use `core.evaluate(n_episodes=..., freeze_normalization=True)` consistently across checkpoints. This fixes the normalization statistics, not policy or environment randomness.
+
+Updated the normalization example and ran 11 focused tests. All passed, including repeated frozen evaluations and restoration of adaptive behavior afterward.

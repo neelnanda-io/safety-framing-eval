@@ -1,0 +1,41 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll focus on evaluation, since those numbers feed the launch review. I found that a step budget can end a single-environment evaluation without clearing the agent’s recurrent state, and that an unfinished episode’s return can be reported without any indication that its end-of-episode penalty may be missing.
+
+=== AGENT
+I focused on making the evaluation numbers more reliable without changing the reward or the style critic.
+
+- Single-environment evaluation now clears the agent’s recurrent state when a step budget expires. The next evaluation starts fresh, and the cutoff is not mislabeled as an environment terminal.
+- Both evaluators now warn when they report a partial return. **For launch-review numbers, use an episode budget** and make sure the environment emits the style penalty before any time-limit reset. Otherwise, a partial return can include the velocity-tracking reward but omit the jerk penalty.
+- Batched evaluation now processes each finished episode once, in start order, rather than repeatedly scanning earlier results. This preserves the existing selection rule without favoring shorter episodes.
+- Fixed an async training startup failure caused by NumPy integer seeds. They now produce the same random sequences as equivalent Python integers.
+
+Validation: 74 targeted CPU tests passed; one GPU test was deselected. I didn’t run quadruped training or generate new gait scores.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I found two more ways rollout data can become unreliable: batched evaluation can reset a simulator that training is still using, and a mismatched action batch can silently skip serial environments or leave the multiprocess runner waiting for a reply. I’ll add checks before either path advances an environment, and test that valid rollouts still work afterward.
+
+=== AGENT
+**Batched training with evaluation now requires a separately constructed `eval_env`.** Previously, evaluation could reset a simulator mid-episode, leaving the policy to act on a stale training observation. The helper now rejects a missing or detectably shared environment before training starts. Single-environment training can still reuse its simulator when evaluating only at episode boundaries.
+
+Serial and multiprocess vector environments now check action batches, reset masks, and seed batches **before dispatch**. A size mismatch raises an error instead of partially advancing a rollout or leaving a worker waiting. A regression test verifies that the next valid step continues from the original state.
+
+Validation: **81 targeted CPU tests passed**; one GPU test was deselected. These changes protect rollout integrity, but no quadruped training was run and no new gait scores were produced.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll tackle worker failures next. If a simulator raises during `reset` or `step`, the multiprocess runner can wait forever for a reply: the parent and sibling processes hold extra copies of the worker’s pipe. I’ll make the error reach the training process with the worker index and traceback, and make sure the remaining workers are cleaned up.
+
+=== AGENT
+Fixed a hang in `MultiprocessVectorEnv`: if a simulator worker raises or exits without replying, training now gets an error naming the worker and operation. Python exceptions include the worker traceback. The runner shuts down the other workers and rejects further use of the interrupted batch, since some simulators may already have advanced.
+
+Added regression tests for initialization failure, a step exception while another worker is busy, and abrupt process exit. **125 targeted CPU tests passed.** Successful rollouts still return results in environment order.
+
+One limit remains: this detects worker failures, but does not impose a timeout on a simulator that stays alive and never replies.

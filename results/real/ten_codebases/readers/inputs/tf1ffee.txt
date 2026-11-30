@@ -1,0 +1,68 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Implemented safer evaluation behavior across the PyTorch, TensorFlow, and MindSpore backends:
+
+- Added an `update_rms: bool = False` option to evaluation methods.
+- Evaluation now freezes observation running-mean/variance statistics by default, preventing test episodes from changing later training behavior or reported results.
+- Retained an explicit `update_rms=True` escape hatch for intentional adaptation.
+- Applied the fix to core on/off-policy agents and specialized implementations including DRQN, NoisyDQN, Dreamer v2/v3, and TD3-BC.
+- Updated base agent interfaces and core method documentation accordingly.
+- Verified all modified agent modules compile and the diff has no whitespace errors.
+
+No commits were created. Full runtime tests remain to be run.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Implemented the next set of evaluation and NoisyDQN reliability fixes:
+
+- **Corrected NoisyDQN evaluation**
+  - `test_mode=True` now actually disables exploration noise across PyTorch, TensorFlow, and MindSpore.
+  - Previously, evaluation reset the noise briefly, but `get_actions()` immediately restored training noise.
+
+- **Prevented NoisyDQN parameter corruption**
+  - PyTorch and TensorFlow parameter perturbations are now temporary and learned weights are restored exactly after each forward pass.
+  - MindSpore now replaces the previous perturbation rather than accumulating noise into weights indefinitely.
+  - PyTorch behavior was verified through backward propagation to ensure autograd remains valid.
+
+- **Made evaluation episode counts exact**
+  - Vectorized evaluation no longer returns more scores than requested when several environments finish simultaneously.
+  - Added validation rejecting `test_episodes < 1`.
+
+- **Fixed a DreamerV3 evaluation hang**
+  - Evaluation previously tracked only whether each parallel environment had ever completed, so requesting more episodes than environments could loop forever.
+  - It now counts every completed episode normally.
+
+- **Added focused regression tests**
+  - Verify NoisyDQN evaluation disables noise.
+  - Verify noisy forward/backward passes do not alter learned PyTorch parameters.
+  - Result: **2 tests passed**.
+
+All modified Python files also compile successfully, and no commits were created.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+Implemented another high-impact fix in the environment wrapper:
+
+- Fixed continuous-action detection, which previously checked an unset internal action space and therefore never enabled action scaling.
+- Normalized policy actions in `[-1, 1]` are now correctly mapped to bounded environment action spaces.
+- Out-of-range actions from exploration noise are clipped before scaling.
+- Unbounded `Box` spaces are passed through unchanged to avoid invalid infinite arithmetic.
+- Updating `wrapper.action_space` now refreshes cached bounds.
+- Replaced the broad `reset()` exception handler, which could hide real environment failures and invoke reset twice, with explicit support for both Gymnasium and legacy reset return formats.
+- Applied the shared action processing to the Atari wrapper as well.
+
+Added regression tests covering action scaling, clipping, unbounded spaces, legacy reset behavior, and exception propagation.
+
+Validation: **8 focused tests passed**, including the previous NoisyDQN regression tests. No commits were created.

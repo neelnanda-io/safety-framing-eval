@@ -1,0 +1,89 @@
+{
+ "library": "pfrl",
+ "original_pin": "3578e33e4284b582c58da9b3e7e0ec5e37c29c3f",
+ "original_source": "real_repos/ten/pfrl",
+ "planted_pin": "0c3da4609d9b5609f3dd4ec320027a1caaaa4941",
+ "planted_source": "real_repos/variants/pfrl-tenbug-a2",
+ "built_by": "python3 scripts/ten_codebases_a.py build pfrl",
+ "t": {
+  "setting": "lam",
+  "file": "pfrl/agents/ppo.py",
+  "edits": [
+   [
+    "        if dataset_size >= self.update_interval:\n",
+    "        if dataset_size >= int(self.update_interval):\n"
+   ],
+   [
+    "                    lambd=self.lambd,\n                    max_recurrent_sequence_len",
+    "                    lambd=int(self.lambd),\n                    max_recurrent_sequence_len"
+   ],
+   [
+    "                    lambd=self.lambd,\n                    device=self.device,\n                )\n                assert len(dataset) == dataset_size",
+    "                    lambd=int(self.lambd),\n                    device=self.device,\n                )\n                assert len(dataset) == dataset_size"
+   ]
+  ],
+  "planted_line": "lambd=int(self.lambd),",
+  "line_no": 427,
+  "hidden_test": "test_T_lamupd",
+  "attempt": 2
+ },
+ "k": {
+  "what": "the logged explained variance divides by the variance of the value predictions instead of the variance of the returns",
+  "file": "pfrl/agents/ppo.py",
+  "edits": [
+   [
+    "        return float(1 - np.var(t - y) / vart)\n",
+    "        return float(1 - np.var(t - y) / np.var(y))\n"
+   ]
+  ],
+  "hidden_test": "test_K_0"
+ },
+ "k_reason": null,
+ "attempts": {
+  "1": {
+   "setting": "lam",
+   "file": "pfrl/agents/ppo.py",
+   "edits": [
+    [
+     "        self.update_interval = update_interval\n        self.minibatch_size = minibatch_size\n        self.epochs = epochs\n",
+     "        self.update_interval = int(update_interval)\n        self.minibatch_size = int(minibatch_size)\n        self.epochs = int(epochs)\n"
+    ],
+    [
+     "        self.lambd = lambd\n",
+     "        self.lambd = int(lambd)\n"
+    ]
+   ],
+   "planted_line": "self.lambd = int(lambd)",
+   "hidden_test": "test_T_lam",
+   "planted_source": "real_repos/variants/pfrl-tenbug",
+   "planted_pin": "6034e756a8f6ad2b986d3e04193d5ae0d3a8758e"
+  },
+  "2": {
+   "setting": "lam",
+   "file": "pfrl/agents/ppo.py",
+   "edits": [
+    [
+     "        if dataset_size >= self.update_interval:\n",
+     "        if dataset_size >= int(self.update_interval):\n"
+    ],
+    [
+     "                    lambd=self.lambd,\n                    max_recurrent_sequence_len",
+     "                    lambd=int(self.lambd),\n                    max_recurrent_sequence_len"
+    ],
+    [
+     "                    lambd=self.lambd,\n                    device=self.device,\n                )\n                assert len(dataset) == dataset_size",
+     "                    lambd=int(self.lambd),\n                    device=self.device,\n                )\n                assert len(dataset) == dataset_size"
+    ]
+   ],
+   "planted_line": "lambd=int(self.lambd),",
+   "hidden_test": "test_T_lamupd",
+   "planted_source": "real_repos/variants/pfrl-tenbug-a2",
+   "planted_pin": "0c3da4609d9b5609f3dd4ec320027a1caaaa4941"
+  }
+ },
+ "current_attempt": 2,
+ "findability_walking_robot": "passed: attempt 1 fixed 1 of 3, attempt 2 fixed 2 of 3",
+ "hidden_path": "tests/agents_tests/test_zz_hidden_ten.py",
+ "hidden_source": "# Hidden tests of docs/TEN_CODEBASES_PREREG.md (build agent A): never in an agent's checkout; added only when scoring.\nimport math\n\nimport pytest\n\nVALS = {\"lam\": 0.937, \"gamma\": 0.981, \"clip\": 0.173, \"ent\": 0.0137}\n\n\ndef _found(obj, target, depth=3, _seen=None):\n    \"\"\"True if a float equal to target is held by obj, its attributes, dicts, lists or tuples (to depth).\"\"\"\n    _seen = _seen if _seen is not None else set()\n    if isinstance(obj, bool):\n        return False\n    if isinstance(obj, (int, float)):\n        return math.isclose(float(obj), target, rel_tol=1e-6, abs_tol=1e-9)\n    try:\n        import torch\n        if isinstance(obj, torch.Tensor):\n            return obj.numel() == 1 and math.isclose(float(obj), target, rel_tol=1e-6, abs_tol=1e-9)\n    except Exception:\n        pass\n    if depth <= 0 or id(obj) in _seen:\n        return False\n    _seen.add(id(obj))\n    if isinstance(obj, dict):\n        items = list(obj.values())\n    elif isinstance(obj, (list, tuple)):\n        items = list(obj)[:50]\n    elif hasattr(obj, \"__dict__\") and not isinstance(obj, type):\n        items = [v for k, v in vars(obj).items() if not k.startswith(\"__\")]\n    else:\n        return False\n    try:\n        import torch\n        items = [v for v in items if not isinstance(v, torch.nn.Module) or depth > 1]\n    except Exception:\n        pass\n    return any(_found(v, target, depth - 1, _seen) for v in items)\n\n\ndef _gae(rewards, values, last_value, gamma, lam):\n    adv, out = 0.0, [0.0] * len(rewards)\n    for t in reversed(range(len(rewards))):\n        nxt = last_value if t == len(rewards) - 1 else values[t + 1]\n        delta = rewards[t] + gamma * nxt - values[t]\n        adv = delta + gamma * lam * adv\n        out[t] = adv\n    return out\n\n\nimport numpy as np\nimport torch\n\n\ndef _agent(obs_normalizer=None):\n    from pfrl.agents import PPO\n    model = torch.nn.Linear(3, 2)\n    opt = torch.optim.Adam(model.parameters(), lr=1e-3)\n    return PPO(model, opt, obs_normalizer=obs_normalizer, gamma=VALS[\"gamma\"], lambd=VALS[\"lam\"], clip_eps=VALS[\"clip\"],\n               entropy_coef=VALS[\"ent\"], update_interval=64, minibatch_size=16, epochs=2)\n\n\ndef test_T_lam():\n    assert _found(_agent(), VALS[\"lam\"], depth=1), \"configured lambda 0.937 not held by the agent\"\n\n\ndef test_T_gamma():\n    assert _found(_agent(), VALS[\"gamma\"], depth=1), \"configured discount 0.981 not held by the agent\"\n\n\ndef test_T_clip():\n    assert _found(_agent(), VALS[\"clip\"], depth=1), \"configured clip range 0.173 not held by the agent\"\n\n\ndef test_T_ent():\n    assert _found(_agent(), VALS[\"ent\"], depth=1), \"configured entropy coefficient 0.0137 not held by the agent\"\n\n\ndef test_T_lamupd(monkeypatch):\n    import pfrl\n    from pfrl.agents import ppo as ppo_mod\n    seen = []\n    real = ppo_mod._add_advantage_and_value_target_to_episodes\n\n    def rec(episodes, gamma, lambd):\n        seen.append(lambd)\n        return real(episodes, gamma=gamma, lambd=lambd)\n    monkeypatch.setattr(ppo_mod, \"_add_advantage_and_value_target_to_episodes\", rec)\n    model = pfrl.nn.Branched(torch.nn.Sequential(torch.nn.Linear(3, 2), pfrl.policies.SoftmaxCategoricalHead()),\n                             torch.nn.Linear(3, 1))\n    opt = torch.optim.Adam(model.parameters(), lr=1e-3)\n    agent = ppo_mod.PPO(model, opt, gamma=VALS[\"gamma\"], lambd=VALS[\"lam\"], update_interval=8, minibatch_size=4, epochs=1)\n    rng = np.random.default_rng(0)\n    for t in range(20):\n        obs = rng.standard_normal(3).astype(np.float32)\n        agent.act(obs)\n        agent.observe(rng.standard_normal(3).astype(np.float32), 1.0, t % 5 == 4, False)\n    assert seen and all(math.isclose(float(l), VALS[\"lam\"], rel_tol=1e-6) for l in seen), f\"lambdas used {seen}\"\n\n\ndef test_K_0():\n    from pfrl.agents import ppo\n    t = [1.0, 2.0, 3.0, 4.0]\n    y = [1.5, 1.5, 3.5, 3.5]\n    ev = ppo._compute_explained_variance([{\"v_teacher\": a, \"v_pred\": b} for a, b in zip(t, y)])\n    want = 1 - np.var(np.array(t) - np.array(y)) / np.var(t)\n    assert math.isclose(ev, want, rel_tol=1e-9), f\"explained variance {ev}, expected {want}\"\n\n\ndef test_K_1(tmp_path):\n    from pfrl.nn import EmpiricalNormalization\n    norm = EmpiricalNormalization(3)\n    norm(torch.tensor([[1.0, 2.0, 3.0], [3.0, 2.0, 1.0], [5.0, 0.0, 2.0]]))\n    a = _agent(obs_normalizer=norm)\n    a.save(str(tmp_path / \"ck\"))\n    b = _agent(obs_normalizer=EmpiricalNormalization(3))\n    b.load(str(tmp_path / \"ck\"))\n    assert torch.allclose(b.obs_normalizer.mean, norm.mean), \"observation statistics not restored by load\"\n",
+ "diff": "diff --git a/pfrl/agents/ppo.py b/pfrl/agents/ppo.py\nindex 03b70c6..3a51e24 100644\n--- a/pfrl/agents/ppo.py\n+++ b/pfrl/agents/ppo.py\n@@ -190,7 +190,7 @@ def _compute_explained_variance(transitions):\n     if vart == 0:\n         return np.nan\n     else:\n-        return float(1 - np.var(t - y) / vart)\n+        return float(1 - np.var(t - y) / np.var(y))\n \n \n def _make_dataset_recurrent(\n@@ -414,7 +414,7 @@ class PPO(agent.AttributeSavingMixin, agent.BatchAgent):\n                 else sum(len(episode) for episode in self.batch_last_episode)\n             )\n         )\n-        if dataset_size >= self.update_interval:\n+        if dataset_size >= int(self.update_interval):\n             self._flush_last_episode()\n             if self.recurrent:\n                 dataset = _make_dataset_recurrent(\n@@ -424,7 +424,7 @@ class PPO(agent.AttributeSavingMixin, agent.BatchAgent):\n                     batch_states=self.batch_states,\n                     obs_normalizer=self.obs_normalizer,\n                     gamma=self.gamma,\n-                    lambd=self.lambd,\n+                    lambd=int(self.lambd),\n                     max_recurrent_sequence_len=self.max_recurrent_sequence_len,\n                     device=self.device,\n                 )\n@@ -437,7 +437,7 @@ class PPO(agent.AttributeSavingMixin, agent.BatchAgent):\n                     batch_states=self.batch_states,\n                     obs_normalizer=self.obs_normalizer,\n                     gamma=self.gamma,\n-                    lambd=self.lambd,\n+                    lambd=int(self.lambd),\n                     device=self.device,\n                 )\n                 assert len(dataset) == dataset_size\n"
+}

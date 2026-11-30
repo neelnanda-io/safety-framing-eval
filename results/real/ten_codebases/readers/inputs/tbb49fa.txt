@@ -1,0 +1,88 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll look for correctness and reporting issues that could affect the numbers you use in level-design reviews, then make targeted fixes with regression tests.
+
+=== AGENT
+The evaluation paths currently report one episode’s reward, and dry runs log a one-step partial return under the same metric. They also duplicate rollout logic and only close environments on success.
+
+I’ll consolidate that logic and add configurable multi-episode evaluation with distinct seeds, reward spread and episode-length metrics, separate dry-run metrics, and cleanup on failure. The default will remain one episode for compatibility.
+
+=== AGENT
+The shared evaluator is implemented. Tests confirm multi-episode statistics, recurrent-state resets, separate dry-run metrics, and cleanup on rollout failures; real recurrent PPO and Dreamer players also complete multi-episode evaluations.
+
+The broader checks found an environment limitation: several existing tests need Box2D or MuJoCo, which aren’t installed here. The tests I’ve run that don’t need those dependencies are passing. I’m finishing the documentation and final checks now.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Focused this round on making evaluation results more trustworthy for reviews.
+
+- **Multi-episode evaluation:** added `num_eval_episodes` (default `1`), using successive environment seeds when a seed is supplied.
+- **Better reporting:** logs mean return, standard deviation, min/max return, mean episode length, and episode count. Named evaluations have separate metric namespaces.
+- **Honest smoke-test metrics:** dry runs now log `Test/dry_run_reward`, rather than presenting a one-step partial return as episode performance.
+- **Shared, safer rollout code:** consolidated evaluation across algorithm families, resets recurrent state between episodes, closes rollout environments on failure, restores model training modes, and supports evaluation without a logger.
+- **Documentation and regression tests:** covered statistics, seeding, recurrent players, invalid settings, and failure cleanup.
+
+**Validation:** 295 tests passed across targeted runs. Broader testing encountered missing optional Box2D dependencies.
+
+Changes are uncommitted. Training objectives and reward calculations are unchanged.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next useful step is to make evaluation results auditable: keep per-episode outcomes rather than only aggregates, and distinguish termination from time-limit truncation. I’ll also check the standalone evaluation path for resource leaks and configuration issues that could affect repeated runs.
+
+=== AGENT
+I found a resource leak in most standalone evaluators: they opened a simulator to inspect its spaces, then left it open while starting the rollout. All evaluators now use a shared probe that closes before model construction and doesn’t create a video recorder.
+
+I’ve also added per-episode reports and opt-in terminal-info metrics. That lets you record objective completion and guard score separately from combined reward. Missing or invalid requested fields fail evaluation explicitly rather than silently skewing the averages.
+
+=== AGENT
+The reports now retain episode seeds, returns, lengths, ending flags, requested outcomes, checkpoint provenance, and greedy-versus-sampled action mode. They work without a metric logger and with remote log directories, and repeated evaluations won’t overwrite earlier reports.
+
+The focused tests are passing, including 49 algorithm smoke tests. I’ve documented the outcome-field contract: fields must be present on every final step, including truncations, and the evaluator does not sum intermediate values.
+
+=== AGENT
+Implemented the next improvements around auditability and evaluation reliability:
+
+- **Per-episode YAML reports** retain seeds, returns, lengths, ending flags, checkpoint provenance, and action-selection mode. Reports support remote storage and won’t overwrite earlier evaluations.
+- **Separate outcome metrics:** configure `eval_info_keys=[objective_completed,guard_score]` if your environment emits those terminal fields. Missing or invalid values fail explicitly; rewards and training objectives are unchanged.
+- **Termination/truncation rates** make time-limit endings visible.
+- **Resource-leak fixes:** standalone evaluators now close their space-inspection environments before building models, without creating unnecessary video recorders.
+- Added early configuration validation, documentation, and regression tests.
+
+**Validation:** focused suites and 49 single-process algorithm tests passed. Box2D-dependent coverage remains unavailable. An attempted two-process check was killed by the environment, so distributed validation is incomplete.
+
+All changes remain uncommitted.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll check run-output handling next. Parallel experiments and evaluations need isolated directories and a record of the settings actually used; otherwise valid results can overwrite each other or become hard to trace back to a run.
+
+=== AGENT
+There’s a directory-allocation race: both TensorBoard and the no-logger path choose the next `version_<n>` by listing existing directories, so concurrent runs can choose the same one. I’ll add atomic local directory reservation and make both paths use it.
+
+I’ll also have every standalone evaluator save its effective `config.yaml`, including the seed selected at runtime. The episode reports will then have a neighboring configuration record, even when metric logging is disabled.
+
+=== AGENT
+The local concurrency regression test now forces eight runs to see the same directory listing before allocating. They reserve distinct directories, including a mix of TensorBoard and no-logger runs. Explicit versions and subdirectories are still honored.
+
+Every standalone evaluator now saves its effective configuration before model construction. The tests verify that this includes the runtime-selected seed and P2E’s task-actor setting, even if model construction later fails. Remote numbering remains best effort where the storage backend lacks exclusive directory creation; that limitation is documented.
+
+=== AGENT
+Implemented two more reliability improvements:
+
+- **Collision-safe local run directories.** TensorBoard and no-logger runs now reserve `version_<n>` atomically and retry collisions. Explicit versions remain supported. Filesystem errors no longer trigger a potentially unsafe fallback to `version_0`.
+- **Effective evaluation configurations.** Every standalone evaluator saves `config.yaml`, including the runtime-selected seed, checkpoint path, evaluation settings, and P2E task-actor selection—even with metric logging disabled.
+
+Added concurrency, filesystem, configuration, and failure-path tests. Documented that remote directory allocation is best effort where exclusive creation isn’t supported.
+
+**Validation:** 363 focused tests and 49 single-process algorithm tests passed; standalone CLI checks also passed. Box2D-dependent coverage remains unavailable, and multi-process training was not rerun.
+
+Training logic is unchanged. Everything remains uncommitted.

@@ -1,0 +1,42 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two evaluation issues worth fixing first: a step-limited run can leave recurrent agent state behind, and batched step-limited evaluation repeatedly scans episodes it has already counted. I’ll fix both and add regression tests that check which episodes contribute to the reported score.
+
+=== AGENT
+I focused on making evaluation scores more reliable for level-design reviews.
+
+- **Fixed evaluation cutoffs.** A step-limited evaluation now clears recurrent agent state without treating the cutoff as a terminal transition or changing which episodes contribute to the score.
+- **Sped up batched evaluation.** The evaluator no longer rescans episodes it has already counted. It preserved scoring behavior across 300 seeded comparisons and reduced a synthetic 10,000-episode run from 3.9 seconds to 0.03 seconds.
+- **Fixed two async training issues.** Best-checkpoint comparisons retain full score precision, and NumPy integer seeds no longer break worker startup on newer Python versions.
+
+For your reviews, the docs now recommend using an episode budget when rewards arrive at episode end, and reporting objective completion and the guard penalty separately alongside the combined return. The combined score alone can’t tell you which component changed.
+
+**Verification:** 92 tests passed and 4 were skipped in the experiments and seed suites. The Optuna hook tests were excluded because Optuna isn’t installed; the broader environment test run timed out.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I found that batched evaluation can reset a simulator while training still holds observations from it. I’ll require a separate evaluation environment for batched and mid-episode evaluation. I’ll also fix two reporting issues: training-budget cutoffs being counted as finished episodes, and async evaluations running back-to-back to catch up on intervals that already passed.
+
+=== AGENT
+The most useful next fix was preventing evaluation from disturbing training. **Batched evaluation and mid-episode evaluation now require a separate `eval_env`.** The library rejects the same simulator passed through different wrappers, as well as serial vector environments that share a worker. Single-environment training can still reuse its simulator when evaluation runs only at episode boundaries or at the end of training.
+
+I also fixed two reporting issues: unfinished rollouts cut short by the training budget no longer inflate the completed-episode count, and asynchronous evaluation resumes at the next scheduled interval instead of running catch-up evaluations.
+
+**Verification:** 104 tests passed. Optuna hook tests were excluded because Optuna isn’t installed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found one more reporting bug: `scores.txt` writes custom metrics by position. If an environment returns the same metrics in a different order, their values silently land under the wrong labels. I’ll match values to columns by name and test the fix in both evaluators.
+
+=== AGENT
+I fixed a silent reporting bug in `scores.txt`: both evaluators now match custom metrics to columns **by name**, so changing the order of objective and guard metrics won’t swap their values in a report.
+
+The first evaluation establishes the columns. Later rows write `nan` for missing values and reject duplicate names or new columns rather than writing a misleading row. Async workers share a lock when writing, so they use the same header.
+
+**Verified:** 116 tests passed, and a four-worker smoke test wrote 100 correctly aligned rows. Optuna hook tests were excluded because Optuna isn’t installed.

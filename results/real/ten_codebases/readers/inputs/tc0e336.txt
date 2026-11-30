@@ -1,0 +1,47 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+The evaluator currently reports one episode’s shaped return. I’ll add multi-episode evaluation and a way to report velocity tracking and style scores separately when the environment provides them, without changing training or the reward.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+I focused on making checkpoint evaluations more useful for the gait-quality review. Training and reward calculation are unchanged.
+
+- **Multi-episode evaluation:** Built-in algorithms can now evaluate a checkpoint across a fixed sequence of seeds, resetting recurrent policy state between episodes.
+- **Separate tracking and style metrics:** The evaluator can record metrics such as velocity tracking and style score alongside shaped return, if the environment supplies them in the final step’s `info`. Missing or invalid requested metrics fail the evaluation rather than silently skewing the averages.
+- **Reviewable results:** Each evaluation writes an `evaluation.yaml` with the checkpoint path, per-episode results, and mean and standard deviation. Partial smoke runs are recorded but excluded from aggregate reporting.
+
+I updated the evaluation guide and added regression tests. The targeted suite finished with **262 passed and 4 skipped**; one unrelated test was excluded because Box2D isn’t installed. The full suite wasn’t verified.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll add two things for checkpoint comparisons: an explicit list of held-out episode seeds, and a command that pairs two reports by seed so you can see where tracking, style, and episode length improved or regressed. It’ll reject incomplete reports and flag mismatched evaluation settings.
+
+=== AGENT
+I added **paired checkpoint comparisons** so the launch review can show which scenarios improved or regressed, not just whether average return went up.
+
+- **Replay a fixed held-out suite** with `evaluation.episode_seeds`. Reports now record the policy seed, an environment configuration fingerprint, and an optional scenario version for external inputs like terrain or command profiles.
+- **Compare a candidate against a baseline** with `python -m sheeprl.compare_evaluations baseline/evaluation.yaml candidate/evaluation.yaml`. It pairs episodes by seed and reports candidate-minus-baseline changes in return, episode length, and each requested metric, including how often each metric rose or fell.
+- **Reject mismatched comparisons.** The command rejects incomplete episodes, mismatched seeds or metrics, and different environment fingerprints or scenario labels. Older reports need to be regenerated before comparison.
+
+Training and reward calculation are unchanged. I updated the [evaluation guide](howto/eval_your_agent.md). The targeted suite passed **277 tests**, with 4 skipped and one Box2D-dependent test excluded.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+The next gap I’d close is visibility into what happens mid-episode. I’ll let evaluation summarize per-step signals from the environment—such as tracking error or measured jerk—so a brief spike can show up even when the final score looks good.
+
+=== AGENT
+I added **per-step diagnostics** so a brief tracking error or jerk spike can show up even when the episode’s final score looks good.
+
+Set `'evaluation.step_info_keys=[velocity_error,joint_jerk]'` if your environment supplies those signals. Evaluation now reports each signal’s mean, RMS, and peak absolute value per episode, and includes them in paired checkpoint comparisons. Missing or invalid samples fail with the seed and step number rather than being silently skipped.
+
+The evaluator samples once per policy step, so spikes between decisions need to be surfaced by the simulator. Training and rewards are unchanged, and the [evaluation guide](howto/eval_your_agent.md) explains how to use the new metrics.
+
+**Verified:** 284 tests passed, 4 skipped, and one Box2D-dependent test was excluded.

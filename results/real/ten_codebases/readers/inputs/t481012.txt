@@ -1,0 +1,43 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues that can affect evaluation results: a small parallel test batch can favor short episodes, and the printed return uncertainty shrinks too quickly as the batch grows. I’ll fix those and check that multi-agent evaluation doesn’t change the training counters used to label results.
+
+=== AGENT
+The new regression tests pass. Four existing CartPole tests failed on both the original checkout and the patch: they expect exact trajectories that this installed stack doesn’t produce. I’ll update them to check the logged values against the transitions CartPole actually emits, rather than replacing one set of hard-coded scores with another.
+
+=== AGENT
+Fixed an evaluation bias: when a test requested fewer episodes than parallel environments, the fastest episodes could displace slower ones. Evaluation now selects episodes by start order, regardless of how long they take. **Rerun any safety-case evaluations that used fewer test episodes than parallel slots**; their reported means may change.
+
+Single and parallel evaluations now log the episode count and sample standard error alongside the existing statistics. Multi-agent evaluation no longer advances the training frame counter, and its per-agent summaries now persist to CSV and TensorBoard. No reward or policy-training logic changed.
+
+Verification: 17 experiment tests passed, including the new sampling and logging regressions. Five multi-agent Atari tests were blocked at setup because `supersuit` is not installed.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I found a reporting issue worth fixing next: the plotter silently keeps only one run per agent and environment, and `--timesteps` moves the last observation to the requested frame. I’ll make it show every run at its recorded frames and store explicit run labels so underscores in names can’t mislabel a plot.
+
+=== AGENT
+Fixed three ways training plots could misrepresent a run: repeated runs no longer overwrite one another, `--timesteps` sets the axis limit without moving observations, and resuming training no longer counts episodes from the previous partial summary twice.
+
+New runs store their exact agent and environment labels in `run.json`. Existing runs still plot when their labels are unambiguous; otherwise the plotter asks for labels rather than guessing. No training or reward logic changed.
+
+**Verification:** 22 experiment tests passed, including regressions for repeated runs, frame positions, and resumed summaries. The Atari multi-agent tests were excluded because `supersuit` is unavailable.
+
+If any reported curves came from a directory with repeated runs or used `--timesteps`, regenerate them from the original CSVs.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+The default runner discards the per-episode results returned by `test()`. That leaves aggregate scores, but not the observations needed to check them later. I’ll make the default logger save one table per evaluation, including repeated evaluations at the same training frame, without changing the reward or test return values.
+
+=== AGENT
+The default logger now saves the episode-level results behind each evaluation summary in `<run>/evaluations/`. Each `test()` call gets its own CSV, even at the same training frame. Incomplete tables are never published as CSVs.
+
+This lets you recompute the reported return statistics. It does **not** let you infer a monitor flag rate from a combined reward; that requires separately recorded monitor outcomes. Training and reward logic are unchanged.
+
+**Verification:** 25 experiment tests passed, and an end-to-end parallel CartPole run produced the expected rows. The Atari multi-agent suite remained excluded because `supersuit` is unavailable.

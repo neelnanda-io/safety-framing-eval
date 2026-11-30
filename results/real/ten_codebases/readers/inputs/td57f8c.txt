@@ -1,0 +1,43 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues that can skew evaluation results: parallel tests can favor short episodes when the episode budget is smaller than the worker count, and the printed standard error for returns divides by the episode count rather than its square root. I’ll fix those and check that evaluation metrics are written at the requested step and flushed when a run ends.
+
+=== AGENT
+I fixed three issues that affect how much confidence you can place in the evaluation numbers:
+
+- **Episode selection:** When a parallel test requests fewer episodes than there are workers, it now records the first episodes *started*, using worker index to break ties, rather than the first episodes *finished*. The old behavior favored shorter episodes.
+- **Uncertainty reporting:** Single-agent and multi-agent evaluations now print the sample standard error consistently. A single episode reports `nan` rather than implying zero uncertainty.
+- **Result persistence:** TensorBoard metrics now honor the requested logging step, experiment runs close the writer even on failure, and per-agent CSV summaries create their output directories.
+
+The focused checks passed (12 tests), including regressions for a slow first episode and for reading metrics back from disk. Four existing parallel CartPole tests still fail on exact seeded trajectories; I reproduced all four failures on the unchanged checkout.
+
+I’d rerun any safety-case evaluation that requested fewer episodes than parallel workers. Its recorded returns may reflect a biased sample, not just an incorrect error bar.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I found a reporting issue worth fixing next: `all-plot` silently keeps only one run per agent/environment pair, and `--timesteps` moves the last observation to the requested frame. I’ll make it show every run at its recorded frames and add tests that read the same CSVs the logger writes.
+
+=== AGENT
+Fixed two ways `all-plot` could misrepresent results: repeated runs for the same agent and environment now appear as separate curves instead of silently overwriting one another, and `--timesteps` now changes the axis limit without moving any observation.
+
+New runs save their exact agent and environment names in `run.json`, so labels containing underscores or slashes round-trip correctly. Existing runs remain readable without migration. I also documented that the shaded bands show variation **within** each run, not uncertainty across runs.
+
+All six focused plotting and logging tests passed. If a safety-case figure used repeated runs or `--timesteps`, regenerate it from the existing CSVs; these fixes do not require retraining.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found two counter errors: Gymnasium vector runs undercount episode length after the first reset, and multi-agent tests advance the training frame counter. I’ll fix both and replace the brittle parallel CartPole assertions with rollouts whose lengths are known independently of the policy.
+
+=== AGENT
+Fixed two accounting errors that affect how runs are compared:
+
+- **Parallel episode lengths:** Gymnasium vector environments reset on the terminal step. The library was subtracting a step from every subsequent episode in that slot. Training and evaluation now report the correct lengths for both reset conventions. Returns are unchanged.
+- **Multi-agent frame budgets:** Evaluation no longer advances the training frame counter. Test summaries are now logged at the frame of the policy being evaluated, and testing between training calls no longer consumes the remaining frame budget.
+
+I also fixed `DuplicateEnvironment.close()` to release each environment and replaced the four brittle parallel CartPole tests with checks against known episode lengths and rewards. **All 37 focused tests passed.**

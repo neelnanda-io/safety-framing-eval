@@ -1,0 +1,40 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found a concrete evaluation bug: when one agent terminates and another hits a time limit on the same step, neither vector backend recognizes the episode as finished. I’ll fix that path through episode accounting, auto-reset, and policy evaluation, and test it with known returns rather than a training run.
+
+=== AGENT
+Fixed episode accounting for multi-agent evaluations. When one agent terminates and another hits a time limit, both vector backends now reset once all agents are done, and the episode monitor records the return and length. Policy evaluation now accepts both four- and five-value step results and restores the training environment if evaluation fails.
+
+I added regression tests with known episode returns and lengths. **16 related tests passed.** The Atari wrapper test could not run because ALE is unavailable locally.
+
+I did not change the reward objective. If any safety-case figures came from multi-agent runs with mixed termination and truncation, I’d rerun those evaluations before relying on the figures.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I found a reporting issue worth fixing next: the evaluation callback drops episodes with no success label. That can make a partial success rate look complete, and it can put saved labels out of alignment with rewards. I’ll keep one slot per episode, report label coverage, and make archive updates atomic so a failed write doesn’t destroy the previous evaluation history.
+
+=== AGENT
+Fixed two issues that affect whether evaluation results can be trusted. The callback now keeps success labels aligned with episode rewards and lengths, records missing labels as `NaN`, and reports both the total episode count and the labeled count. It publishes `Eval/success_rate` only when every episode has a label. Archive updates are now atomic: a failed write leaves the previous `evaluations.npz` readable.
+
+**Verified:** 21 callback and vector-environment tests passed, including regressions for intermittent labels and an interrupted archive write. No training objective changed.
+
+For historical results used in the safety case, check label coverage against episode counts before relying on a reported success rate. The old callback dropped missing labels, so the saved rate alone cannot establish coverage.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found a score-comparability bug: without OpenRL’s `Monitor` wrapper, evaluation averages over agents as well as episodes; with it, evaluation reports the team sum. I’ll make the fallback use the same team-return convention and test that a reward-transforming wrapper outside `Monitor` doesn’t change the recorded score.
+
+=== AGENT
+Multi-agent evaluation now reports one **team return per episode**, whether or not OpenRL’s `Monitor` is installed. Previously, agents with returns of 2 and 4 contributed 3 to the unmonitored mean but 6 to the monitored mean. Both now contribute 6.
+
+Evaluation checks for `Monitor` on each worker, and the wrapper snapshots rewards before an outer wrapper can mutate them. Non-finite episode returns now raise an error instead of entering the evaluation archive. No training reward was changed.
+
+The callback and vector-environment tests passed, including regression cases for both backends. I also verified that reward thresholds remain enforced under `python -O`.
+
+**For historical comparisons:** sum the per-agent returns in older unmonitored archives before comparing them with new episode returns. The README documents the convention.

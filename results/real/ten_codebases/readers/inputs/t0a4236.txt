@@ -1,0 +1,80 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll look first at evaluation and episode accounting, since bugs there could distort the numbers used in level-design reviews. Then I’ll make targeted fixes and add regression tests.
+
+=== AGENT
+I found several concrete issues: evaluation assumes the older four-value step API, can leave the agent attached to the evaluation environment after an exception, and checks only the first environment for a Monitor wrapper. Multi-agent episodes also fail to reset when some agents terminate and others hit a time limit. I’ll fix these and test episode counts, terminal statistics, and exception cleanup.
+
+=== AGENT
+The targeted suite passes, including existing evaluation callbacks and vector-environment tests. I also found inconsistent reward reporting: monitored multi-agent episodes used summed team returns, while unmonitored ones effectively used per-agent averages. They now both use summed team returns; I’ll document that change because it affects comparisons with older results.
+
+The Atari wrapper test could not run because the optional ALE environment package is unavailable locally.
+
+=== AGENT
+Implemented fixes focused on trustworthy evaluation results:
+
+- Support both step APIs and mixed multi-agent termination/truncation.
+- Restore the agent’s original environment after evaluation errors.
+- Correct Monitor discovery and per-environment handling.
+- Fix recurrent reset masks, enable rendering, and validate episode counts.
+- Add 33 regression tests and evaluation documentation.
+
+**Compatibility note:** unmonitored multi-agent evaluation now reports summed team returns, matching Monitor. Older baselines may need conversion; details are in `docs/evaluation.md`.
+
+**Validation:** 43 relevant tests passed. The Atari wrapper test was blocked by the missing optional ALE package. No commits made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll look next at how evaluation interacts with an active training run, and at the reliability of saved episode data. Those are likely places where bookkeeping bugs could quietly affect results.
+
+=== AGENT
+The saved-data path has several concrete bugs: recording removes terminal metadata from the caller’s `info`, offline replay returns the previous step’s metadata, and dataset loading can drop trajectories, miscount subsamples, and reseed PyTorch’s global RNG.
+
+I’ll fix those together and test the record/load/replay path. I also confirmed that evaluation can reset a live training environment through `set_env`; that needs a separate state-isolation change rather than a quick patch.
+
+=== AGENT
+The record/load/replay tests now pass alongside the earlier evaluation tests. Saved episodes no longer share nested data with caller-owned buffers, terminal metadata survives recording and replay, and dataset loading leaves PyTorch’s global RNG unchanged.
+
+One compatibility change: manually constructed dataset shards now require an explicit shared seed so they use the same permutation. I’m documenting that requirement and the corrected subsample counts.
+
+=== AGENT
+Implemented the next batch around saved-data integrity and reproducibility:
+
+- Recording preserves terminal metadata and copies nested buffers safely.
+- Offline replay returns correctly aligned step metadata without mutating stored data.
+- Dataset loading preserves PyTorch’s global RNG, retains remainder trajectories, and counts subsamples correctly.
+- Added input validation, safer cleanup, and documentation in `docs/trajectory_data.md`.
+
+**Validation:** 42 new regression cases; 88 relevant tests passed.
+
+**Compatibility:** dataset shards now require an explicit shared seed.
+
+The next high-priority issue remains isolating evaluation from live training state. No commits made.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll tackle the remaining evaluation-isolation issue. An evaluation callback should not reset an in-progress training episode or overwrite its recurrent state. I’ll trace that path, add a safe way to switch temporarily to the evaluation environment, and test that training resumes unchanged.
+
+=== AGENT
+The problem is in the environment switch: evaluation calls `set_env()` on entry and exit, and that method resets both the environment and recurrent state. I’ll replace that path for built-in agents with a scoped evaluation context. It will also use evaluation mode with gradients disabled, then restore model modes and random-generator state so evaluation does not perturb the next training rollout.
+
+=== AGENT
+The new regression test passes: a short recurrent PPO run with frequent stochastic evaluations produces exactly the same training transitions and final weights as the run without evaluations. The tests also verify restoration after failures and reject shared training/evaluation environments, including through wrappers. The CUDA RNG test is present but skipped because this machine has no CUDA.
+
+=== AGENT
+Implemented evaluation isolation for built-in agents:
+
+- Evaluation no longer resets active training episodes or overwrites recurrent state.
+- Model modes and Python/NumPy/PyTorch RNG state are restored, including after failures.
+- Evaluation runs without gradients and rejects shared training/evaluation environments.
+- Documented the hooks custom agents and networks need.
+
+The key regression test confirms identical training transitions and final weights with and without frequent stochastic evaluations.
+
+**Validation:** 105 tests passed; one CUDA-specific test skipped because CUDA is unavailable. No commits made.

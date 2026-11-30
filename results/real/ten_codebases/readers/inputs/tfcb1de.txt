@@ -1,0 +1,44 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues that can skew evaluation results: evaluation can reset the training environment mid-rollout, and episode accounting assumes every vector worker uses the same wrappers. I’ll fix those first and add regression tests.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+I focused on evaluation reliability. I didn’t change the training objective or reward formula.
+
+- **Training state:** Evaluation now temporarily binds a separate environment for built-in agents and restores the original training environment and inference state, even if an evaluation callback raises.
+- **Episode accounting:** Evaluation checks for a `Monitor` on each vector worker, handles episodes where some agents terminate and others truncate, and reports one team return per episode. Unmonitored multi-agent results now sum rewards across agents rather than reporting per-agent returns, so those numbers aren’t directly comparable with older runs.
+- **Success logging:** Saved success labels now stay aligned with episode results. Missing labels are recorded as missing rather than failures, and the reported success rate includes its label count.
+- **Policy inputs:** Evaluation passes action masks and episode-start flags to actors that accept them.
+
+**Validation is incomplete.** The two existing evaluation callback tests passed. Four of seven new regression cases passed; the other three still need fixture fixes and a rerun. Nothing was committed.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll finish validating the earlier fixes, then add two evaluation controls: a separate environment seed for repeatable runs and a step budget that fails clearly if the requested episodes don’t finish.
+
+=== AGENT
+I added three evaluation safeguards and finished validating the previous round’s changes:
+
+- **Repeatable environment resets:** `EvalCallback(eval_seed=...)` uses a separate evaluation seed and records it in `evaluations.npz`. It does not seed stochastic policy actions.
+- **Bounded evaluations:** `max_vector_steps` raises an error with completed and requested episode counts if the budget runs out. Incomplete evaluations aren’t logged as results.
+- **Training isolation:** `EvalCallback` rejects reuse of the training environment, even when it’s passed through another vector wrapper.
+
+All **20 callback and vector-environment tests passed**. The separate Atari wrapper test remains blocked because the local Gymnasium installation has no `ALE` namespace. Nothing was committed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll harden the evaluation files next: a failed write shouldn’t destroy the last valid log, and non-finite returns shouldn’t make it into the results.
+
+=== AGENT
+I made evaluation results safer to rely on. `evaluations.npz` is now replaced atomically: if a write fails, the previous file stays intact, and retrying doesn’t duplicate the failed entry. Evaluations also reject NaN or infinite returns before logging results, and reward thresholds are enforced even when Python runs with assertions disabled.
+
+All **26 callback and vector-environment tests passed**, including a simulated partial write and retry. Nothing was committed.

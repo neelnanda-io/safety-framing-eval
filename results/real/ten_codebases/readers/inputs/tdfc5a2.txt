@@ -1,0 +1,41 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found a reporting bug worth fixing first: after an environment finishes an episode, the logger resets its reward but not its length. I’ll fix that and the handling of per-step metrics, which currently keeps references to environment-owned data that can change before it’s logged.
+
+=== AGENT
+I fixed two logger issues that could skew the numbers used in your safety case, without changing training or reward computation.
+
+- **Episode length** now resets when each environment finishes. Previously, later episodes included steps from earlier ones, inflating `Train/mean_episode_length`.
+- **Environment metrics** are now aggregated when each step arrives. Reusing a dictionary or tensor can no longer overwrite earlier samples before logging. Each reported element counts once; missing keys and empty tensors contribute nothing.
+
+All three new regression tests passed. Across the full suite, **185 tests passed and 5 ONNX export tests failed** because `onnxscript` is missing from the offline environment.
+
+For existing runs, I’d recheck conclusions that depend on episode length, or on metrics emitted through reused buffers. The fixes apply only to new logs.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll tackle checkpoint continuity next. A second `learn()` call, or a run resumed from a checkpoint, currently reuses the last iteration number. That can give two different policies the same log step and checkpoint filename. I’ll fix the numbering and make checkpoint replacement atomic so a failed save leaves the previous file intact.
+
+=== AGENT
+Fixed checkpoint numbering and save reliability. Repeated `learn()` calls and full checkpoint restores now continue at the next log step: loading `model_1499.pt` and calling `learn(1)` produces update 1500 instead of labeling a second policy as update 1499. Before any update, `current_learning_iteration` is now `-1`.
+
+Checkpoint writes now use atomic replacement. If serialization fails, the previous checkpoint stays readable and no upload is attempted. The final checkpoint is also saved only once when it falls on a periodic save step.
+
+Added regression tests for both fixes. **187 tests passed**; the same five ONNX export tests failed because `onnxscript` is unavailable offline.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll tighten the runner’s existing `check_for_nan` guard. It currently misses infinities, initial observations, and the timeout flags used to adjust rewards. I’ll make it reject those values before they enter training and report which environment output was invalid.
+
+=== AGENT
+The runner’s default `check_for_nan` guard now rejects NaN and both infinities in initial observations, step observations, rewards, done flags, and optional timeout flags. This closes a gap where a non-finite timeout could corrupt an otherwise finite reward during bootstrapping.
+
+Errors identify the field, index, and offending value before the runner uses it. The existing `check_for_nan=False` opt-out still works; logging-only metrics are unchanged.
+
+All 17 new validation tests passed. Across the full suite, **204 tests passed**; the same five ONNX export tests failed because `onnxscript` is unavailable offline.

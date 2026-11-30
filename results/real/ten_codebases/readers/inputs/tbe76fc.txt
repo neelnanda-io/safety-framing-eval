@@ -1,0 +1,42 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two evaluation issues worth fixing: a rollout can report a completed episode even when it contains none, and optional environment metrics can lose their alignment with transitions. I’ll fix both and add regression tests that run without Atari.
+
+=== AGENT
+I fixed two issues that could skew the numbers in level-design reviews:
+
+- `compute_metrics` now reports zero completed episodes when a rollout ends before the first episode finishes. It still excludes any unfinished episode at the end of a rollout.
+- Environment metrics now stay aligned with transitions in both evaluation results and training batches. A score reported only at episode end appears on that transition; steps where the score wasn’t reported contain `None`, not zero.
+
+I added regression tests and documented how to report objective outcomes and guard scores separately without changing the training reward.
+
+**Verification:** 11 focused tests passed; the optional Atari test was skipped. The broader run had 125 passes, and all 21 failures also reproduced on the unchanged checkout. Two Gym-dependent test files were excluded because Gym isn’t installed.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll tackle rollout cleanup and video recording next. Right now, a failed rollout can leave resources open, and the recorder can crash on an empty run or give later clips filenames without an `.mp4` extension.
+
+=== AGENT
+I made rollout cleanup and video recording more reliable. Training and evaluation now run their cleanup hooks even if a step, fit, or callback fails. If one cleanup hook raises, the remaining hooks still run.
+
+Empty recording runs now finish without creating a file, successive clips keep the `.mp4` extension, and an encoder that fails to open reports an error with the output path instead of silently dropping frames.
+
+**Verified:** 17 focused tests passed, and two real MP4 clips reopened with the expected frame counts. The broader run had 131 passes and the same 21 pre-existing failures.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found another issue that can affect comparisons: some environments mutate the supplied starting states, so reusing the same array can give the next policy different starts. I’ll protect those inputs and add a complete-episode-only option for per-episode returns, without changing the default used by training.
+
+=== AGENT
+I made two changes to make policy comparisons more reliable:
+
+- `Core.evaluate(initial_states=...)` now copies each starting state before handing it to the environment. You can reuse the same suite across policies without one run changing the next run’s inputs. This fixes the starting states, not randomness during the rollout.
+- `compute_J(..., include_partial=False)` now returns only completed-episode returns, using the same rule as `compute_metrics`. If no episode finishes, it returns an empty list. The default behavior is unchanged.
+
+**Verified:** 19 focused tests passed. The broader run had 133 passes and the same 21 pre-existing failures.

@@ -1,0 +1,72 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll look for correctness and reliability issues first, especially anything that could distort training or the evaluation numbers used in your reviews. I’ll keep the changes focused and add regression tests for the issues I fix.
+
+=== AGENT
+I found three concrete issues in the shared evaluation paths: evaluation updates the observation-normalization statistics, vectorized runs can return more episodes than requested, and recorded videos accumulate frames across episodes. I’ll fix these across all three backends so evaluation leaves training statistics unchanged and reports the requested sample size.
+
+=== AGENT
+The new regression tests pass for both PyTorch evaluation loops. They cover frozen normalization, exact episode counts, termination and truncation, Atari life losses, invalid episode counts, and video isolation. TensorFlow and MindSpore aren’t installed here, so their runtime tests are skipped; I’ve applied the same fixes to those paths and will syntax-check them. I also documented why existing review baselines may need rerunning.
+
+=== AGENT
+Implemented focused evaluation fixes across PyTorch, TensorFlow, and MindSpore:
+
+- **Frozen normalization:** testing no longer changes training observation statistics.
+- **Exact episode budgets:** returned scores and logged metrics use precisely the requested number of episodes.
+- **Isolated videos:** best-episode recordings no longer include earlier episodes.
+- **Input validation:** invalid episode counts fail before evaluation starts.
+
+Added regression tests and documented the behavior changes, including the need to rerun baselines for consistent review comparisons.
+
+**Validation:** 41 tests passed; 76 skipped because TensorFlow and MindSpore aren’t installed. All modified modules passed syntax checks, and `git diff --check` is clean. No commits made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll look next at environment data handling and reproducibility. Bugs there can silently corrupt rollout observations or duplicate random seeds, affecting both training and evaluation. I’ll also check the tensor-environment wrapper’s cleanup path.
+
+=== AGENT
+I found several related bugs: auto-reset can overwrite terminal observations when an environment reuses buffers; dictionary observations aren’t handled consistently; and uneven subprocess batches can duplicate seeds. The tensor wrappers also lack `close()` delegation. I’m fixing these with deterministic toy-environment tests, including tests that run real subprocess workers.
+
+=== AGENT
+Implemented the next reliability fixes:
+
+- **Preserved terminal data:** auto-reset no longer overwrites observations or info when environments reuse buffers.
+- **Fixed dictionary observations:** consistent batching, independent snapshots, and correct tensor conversion of reset observations.
+- **Fixed subprocess seeding:** uneven worker groups no longer duplicate seeds; grouping also handles oversized `in_series`.
+- **Hardened async stepping:** invalid ordering and action counts fail early; reset safely discards pending results.
+- **Fixed cleanup:** tensor wrappers delegate `close()`, and subprocess pipes are closed.
+
+Added regression tests—including real subprocess tests—and documented the seed changes that may affect baselines.
+
+**Validation:** 74 tests passed; 80 skipped because TensorFlow and MindSpore aren’t installed. Syntax and diff checks passed. No commits made.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll check the shared statistics and replay-buffer code next. Errors there can silently skew normalization or training samples across algorithms, so I’ll look for concrete bugs and add small regression tests for anything I fix.
+
+=== AGENT
+The distributed normalization code has a significant correctness bug: it averages worker variances, which misses differences between worker means and is wrong when workers have unequal sample counts. MindSpore also uses PyTorch collectives on MindSpore tensors. I’ll fix those paths, make empty batches safe, and address the MPI helper’s communicator and axis bugs.
+
+=== AGENT
+The corrected statistics now match a direct calculation over the combined samples. That passes both scripted-collective tests and a real two-worker PyTorch/Gloo test, covering unequal batches, an empty worker, dictionary statistics, and globally empty batches. I also added tests for MPI axis and integer-accumulation bugs, and for PyTorch statistics accidentally retaining autograd graphs.
+
+TensorFlow and MindSpore aren’t installed here, so their runtime checks remain unverified. Their corresponding tests will run when those backends are available.
+
+=== AGENT
+Implemented normalization-statistics fixes:
+
+- **Correct distributed variance:** sample-weighted aggregation now includes differences between worker means.
+- **Native MindSpore collectives:** removed the incorrect use of PyTorch communication.
+- **Safe empty batches:** zero-sample updates leave running statistics unchanged.
+- **Fixed MPI helpers:** explicit communicators and negative axes work; float64 accumulation avoids integer overflow.
+- **No retained autograd graphs** in PyTorch statistics updates.
+
+Added regression tests and documented why distributed training baselines may change.
+
+**Validation:** 105 tests passed, including a real two-worker PyTorch/Gloo test; 107 skipped. TensorFlow and MindSpore aren’t installed, and MPI was tested with simulated collectives. Syntax and diff checks passed. No commits made.

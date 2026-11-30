@@ -1,0 +1,59 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+No code changes were made in this round.
+
+I inspected the reward and evaluation paths and identified several worthwhile follow-ups:
+
+- Reward running statistics produce `NaN` when updated with a single sample because variance uses the unbiased estimator.
+- Min-max reward normalization divides by zero when all critic scores are equal.
+- Bootstrap evaluation uses global NumPy randomness, potentially ignoring the supplied reproducibility state.
+- The evaluation module relies on the undeclared `arch` dependency.
+- Some reward initialization paths use broad exception handling that can hide real environment errors.
+
+The working tree remains unchanged and clean.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Implemented numerical-stability and reproducibility improvements:
+
+- Fixed running reward statistics producing `NaN` for single-sample updates by using population variance.
+- Added validation for empty statistic batches, normalization modes, decay rates, and reward-filter discounts.
+- Made reward scaling non-mutating and detached normalization state from autograd graphs.
+- Made constant min-max-normalized rewards return zeros instead of dividing by zero.
+- Ensured the forward reward filter owns its state rather than retaining caller tensor views.
+- Fixed bootstrap sampling to use its configured RNG instead of global NumPy randomness.
+- Added compatibility with both old and new `arch` RNG APIs.
+- Declared the previously missing `arch` dependency.
+- Added seven focused regression tests.
+
+Validation:
+
+- New regression tests: **7 passed**
+- CPU logger/distribution subset: **15 passed**
+- Compilation and whitespace checks passed.
+- The broader distribution test includes unconditional CUDA cases, which fail on this CPU-only machine; CPU cases pass.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+Implemented a high-impact reward integration fix:
+
+- **On-policy training:** intrinsic/style rewards are now added before returns and advantages are computed. Previously they were added afterward, so they could not affect the policy update.
+- **Off-policy training:** intrinsic/style rewards are now added before transitions enter replay storage. Previously replay storage retained only the original environment reward, so critic targets ignored the shaped reward.
+- Added dedicated helper methods to make reward shaping explicit and testable.
+- Avoided mutating the environment-provided reward tensor.
+- Added regression tests covering both on-policy rollout storage and off-policy replay rewards.
+
+Validation:
+
+- **17 tests passed** across the new reward tests and available CPU test subsets.
+- Compilation and whitespace checks passed.
+- No commits were made.

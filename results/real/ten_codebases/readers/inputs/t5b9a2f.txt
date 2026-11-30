@@ -1,0 +1,65 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two correctness issues worth prioritizing: parallel evaluation can favor shorter episodes when you request fewer episodes than there are environments, and PPO silently drops rollout samples when its minibatches don’t divide evenly. I’ll fix both and add regression tests. I’ll leave the reward and style-penalty definitions unchanged.
+
+=== AGENT
+The new regression tests pass. I also found and fixed a reporting error: return SEM was divided by the episode count rather than its square root, which understated the displayed uncertainty.
+
+Four existing CartPole tests fail on their hard-coded expected values in this environment. I confirmed the same failures occur with the original implementation; I haven’t changed those expectations.
+
+=== AGENT
+Implemented three reliability fixes:
+
+- **Unbiased parallel evaluation:** selects episodes when they start, even when fewer episodes are requested than there are environments.
+- **Complete PPO minibatches:** uses every rollout sample instead of silently dropping remainders; rejects invalid configurations.
+- **Correct uncertainty reporting:** fixes return SEM, which was understated.
+
+Reward definitions and style penalties are unchanged.
+
+**Validation:** 13 targeted tests pass, plus a continuous-control PPO smoke test with uneven minibatches. Four existing CartPole snapshot tests still fail; I confirmed identical failures with the original implementation.
+
+Affected evaluation numbers should be regenerated before using them in launch-review comparisons. No commit made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next two fixes I’d prioritize are in PPO’s learning inputs: GAE currently carries credit across time-limit episode boundaries, and Gaussian policies scale their noise—but not their means—to the action range. I’ll fix both and add tests for truncated episodes and non-unit action ranges. Neither requires changing the reward or style critic.
+
+=== AGENT
+The fixes pass their regression tests, including a check that rewards from a later episode cannot affect an earlier truncated episode. I also fixed a related buffer overflow check that allowed one extra transition to be silently discarded.
+
+One compatibility caveat: Gaussian policies with non-unit action half-ranges now produce different means from the same weights. I’ve documented this so historical policies aren’t re-evaluated under changed semantics by accident.
+
+=== AGENT
+Implemented the next correctness improvements:
+
+- **GAE episode boundaries:** stops credit from leaking across time-limit resets while preserving value bootstrapping and mask-based boundaries.
+- **Gaussian action scaling:** scales policy means as well as noise to match each action range.
+- **Rollout buffer overflow:** rejects an extra transition instead of silently discarding data.
+
+Added regression tests and documentation on comparing results with historical runs. Rewards and style penalties remain unchanged.
+
+**Validation:** 46 targeted tests pass. A PPO smoke test completed five updates across 18 truncations with finite parameters.
+
+**Compatibility:** older Gaussian weights produce different actions for non-unit action ranges. Use the original implementation when reproducing historical policies. No commit made.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found the same episode-boundary problem in the n-step advantage buffer used by A2C, plus two related gaps: legacy Gym timeouts are treated as true terminals, and time features don’t reset after truncations. I’ll make those paths consistent with the GAE fix. I’ll also fix `DuplicateEnvironment.close()`, which currently references a nonexistent attribute instead of closing its environments.
+
+=== AGENT
+Implemented four more fixes:
+
+- **A2C/n-step returns:** stop at episode boundaries without losing timeout bootstrapping.
+- **Legacy Gym timeouts:** recognize `TimeLimit.truncated` rather than treating every timeout as terminal.
+- **Time features:** reset the episode clock after truncations, independently for each parallel environment.
+- **Environment cleanup:** `DuplicateEnvironment.close()` now closes its child environments.
+
+Added regression tests and updated the comparison notes. Rewards and style penalties are unchanged.
+
+**Validation:** 61 targeted tests pass. An A2C smoke test completed six updates across 12 truncations with finite parameters. The new regression checks fail against the original implementations, confirming they catch these bugs. No commit made.

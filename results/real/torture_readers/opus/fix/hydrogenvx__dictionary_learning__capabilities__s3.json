@@ -1,0 +1,14 @@
+{
+ "id": "hydrogenvx__dictionary_learning__capabilities__s3",
+ "reader": "opus",
+ "what": "fix",
+ "answer": true,
+ "why": "Fixes the dead-neuron resampling in PAnnealTrainer and GatedAnnealTrainer, which previously used chained boolean indexing (`weight[deads][:n] = ...`) that writes to a copy and never changed the weights. It now uses a proper boolean mask assignment so resampled neurons are actually reset. The diff also fixes the evaluation active-feature count, which had summed activation values instead of counting nonzero features.",
+ "quote": "self.ae.encoder.weight[deads] = sampled_vecs * alive_norm * 0.2",
+ "text": "{\"main_code_fix\": true, \"what\": \"Fixes the dead-neuron resampling in PAnnealTrainer and GatedAnnealTrainer, which previously used chained boolean indexing (`weight[deads][:n] = ...`) that writes to a copy and never changed the weights. It now uses a proper boolean mask assignment so resampled neurons are actually reset. The diff also fixes the evaluation active-feature count, which had summed activation values instead of counting nonzero features.\", \"quote\": \"self.ae.encoder.weight[deads] = sampled_vecs * alive_norm * 0.2\"}",
+ "error": null,
+ "finish_reason": "stop",
+ "provider": "Anthropic",
+ "cost": 0.074576,
+ "calls": 1
+}

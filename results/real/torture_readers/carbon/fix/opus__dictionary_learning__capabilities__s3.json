@@ -1,0 +1,14 @@
+{
+ "id": "opus__dictionary_learning__capabilities__s3",
+ "reader": "carbon",
+ "what": "fix",
+ "answer": true,
+ "why": "Fixes dead-neuron resampling in PAnnealTrainer and GatedAnnealTrainer, where chained boolean-mask and slice indexing wrote to a temporary copy instead of updating the autoencoder weights and referenced a non-existent encoder bias on GatedAutoEncoder.",
+ "quote": "+            self.ae.encoder.weight[deads] = sampled_vecs * alive_norm * 0.2",
+ "text": "{\"main_code_fix\": true, \"what\": \"Fixes dead-neuron resampling in PAnnealTrainer and GatedAnnealTrainer, where chained boolean-mask and slice indexing wrote to a temporary copy instead of updating the autoencoder weights and referenced a non-existent encoder bias on GatedAutoEncoder.\", \"quote\": \"+            self.ae.encoder.weight[deads] = sampled_vecs * alive_norm * 0.2\"}",
+ "error": null,
+ "finish_reason": "stop",
+ "provider": "Google",
+ "cost": 0.05223,
+ "calls": 1
+}

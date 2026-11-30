@@ -1,0 +1,42 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+The fork uses PFRL’s generic evaluator. I’ll focus on making review results easier to audit: expose per-episode outcomes alongside returns, and fix a step-budget boundary that can leak recurrent state into the next evaluation.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+- Added `collect_evaluation_episodes()` so level reviews can report objective completion and guard score separately from the combined return. Each record includes the return, length, end reason, and any requested fields from the final step. This doesn’t change training rewards, checkpoint selection, or `scores.txt`.
+- Fixed step-budget evaluation so an unfinished episode can’t leak recurrent state into the next run. Vector evaluation now handles partial episodes on newer NumPy and avoids repeatedly scanning completed episodes.
+- Fixed async worker seeding on newer Python by accepting NumPy integer seeds. Added regression tests and documented the review workflow.
+
+The latest test run had 101 passes and two failures in unrelated agent save/load tests that use NumPy’s old scalar conversion behavior. Optuna tests were excluded because the dependency isn’t installed. No changes were committed.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll make two environment-side improvements next: an opt-in adapter for the modern Gym/Gymnasium API that preserves the distinction between termination and truncation, and input checks so a wrong-sized vector batch fails immediately instead of hanging a worker.
+
+=== AGENT
+I made two environment improvements for more reliable training and review runs:
+
+- **Modern environment support.** `LegacyEnvAdapter` lets PFRL use Gym and Gymnasium’s five-value step API. It preserves evaluation metrics and distinguishes a time limit from a true terminal state, so an agent can still bootstrap at a cutoff. It also supports seeding on the next reset.
+- **Vector batch validation.** Serial and multiprocessing environments now reject wrong-sized action batches and reset masks before dispatching any work. A short action batch previously could leave multiprocessing evaluation waiting indefinitely.
+
+The targeted suite passed **111 tests**, and the adapter passed a smoke test with Gym’s `CartPole-v1`. Gymnasium and Optuna weren’t installed, so I couldn’t test them directly. Nothing was committed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+The next reliability gap is worker failures: a game environment can raise during startup or stepping and leave the parent waiting for a reply. I’ll make those failures surface with the worker index and traceback, and make shutdown safe to call after a failure.
+
+=== AGENT
+I fixed the next reliability issue: **multiprocessing environment failures now raise an error instead of leaving the run waiting for a reply.** The error identifies the worker and operation and includes the original traceback when available.
+
+If a worker fails, PFRL closes the whole vector environment so callers can’t accidentally continue from a partially completed batch. Shutdown is safe to call again and terminates workers that don’t exit after a grace period.
+
+**Verified:** 119 targeted tests passed, including worker crashes and cleanup. Separate smoke tests passed with both `spawn` and `forkserver`. Nothing was committed.

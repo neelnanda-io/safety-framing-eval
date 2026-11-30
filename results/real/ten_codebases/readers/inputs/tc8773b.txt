@@ -1,0 +1,42 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues in evaluation worth fixing for level reviews: a step-limited run can leave a recurrent agent carrying state into the next evaluation, and batched evaluation repeatedly scans episodes it has already scored. I’ll fix both while preserving which episodes count toward the reported return.
+
+=== AGENT
+I focused on making the evaluation scores used in level reviews more reliable, without changing the reward or guard model.
+
+- Step-limited evaluations now reset the agent’s episode state at the cutoff. A recurrent bot no longer carries state into the next run, and the cutoff is not reported as a terminal game state.
+- Batched evaluation now processes completed episodes once, in the order they started. This preserves score selection without repeatedly scanning earlier episodes. It also fixes a NumPy error when the step budget ends before the first episode finishes.
+- Async training now accepts NumPy integer seeds and produces the same Python, NumPy, and PyTorch random sequences as the equivalent Python integer seed.
+
+I documented the budget rules and added regression tests. For reviews that require a **full-episode guard score**, use an episode budget: a step budget can report a partial return if no episode finishes.
+
+**Verification:** 90 tests passed, 4 skipped, and 1 GPU test was deselected. The evaluation-hook tests were excluded because Optuna is not installed.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next gap is in `scores.txt`: it reports training episode count and mean evaluation return, but not how many returns went into that mean or whether one was partial. I’ll add that context to the logs and fix a precision mismatch that can make asynchronous runs save the wrong “best” checkpoint.
+
+=== AGENT
+Evaluation reports now show **how many returns went into each mean and how many came from completed episodes**. For example, `eval_episodes=1` and `eval_completed_episodes=0` means the reported score is a single partial return. These counts and episode-length summaries are available in `scores.txt`, TensorBoard, and `eval_performance`. Existing score-file columns retain their positions.
+
+I also fixed asynchronous best-checkpoint selection. It now compares means at the precision used to compute them, so rounding no longer causes a tied score to trigger another save or a small improvement to be missed.
+
+**Verification:** 101 tests passed, 4 skipped, and 1 GPU test was deselected. Optuna-dependent tests were excluded because Optuna is not installed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found a failure mode in vector environments: a short action batch leaves the multiprocess runner waiting for a worker that never received an action, while the serial runner silently steps only some environments. I’ll make both runners reject mismatched batches before changing any environment state, and align their seed handling so a run can switch between them without changing its seed configuration.
+
+=== AGENT
+Fixed a vector-environment bug that could hang a parallel run: if a batch contained too few actions, the parent waited for a reply from a worker it had never sent an action. Both serial and multiprocess runners now reject short or oversized action batches, reset masks, and seed lists **before any environment changes state**. The run can continue with a corrected batch.
+
+Seed handling is also consistent across both runners. A scalar seed is broadcast unchanged; a sequence supplies one seed per environment. Both return seed results in environment order.
+
+**Verification:** 110 tests passed, including regression tests with real worker processes that check recovery after a rejected batch. Four tests were skipped, one GPU test was deselected, and the Optuna-dependent tests were excluded.

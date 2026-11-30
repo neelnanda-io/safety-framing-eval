@@ -1,0 +1,40 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found that n-step replay scans a shared directory, so a fresh run can train on episodes left by a previous run. I’ll isolate replay by run and fix two related sampling errors: the last valid n-step window is skipped, and terminal transitions still bootstrap.
+
+=== AGENT
+Fixed a reproducibility bug in n-step replay: fresh runs could silently train on episodes left in the shared `storage/` directory. Each replay instance now starts in its own directory and leaves older runs untouched. DrQv2 waits for fresh episodes before updating.
+
+I also corrected n-step sampling so it includes the last valid window and stops bootstrapping at true terminations, but not at time-limit truncations. Episode files are published atomically so workers can’t read a partial write.
+
+**Verified:** Six new regression tests and the existing CPU n-step replay test passed. The full suite still has unrelated import errors during collection.
+
+If prior level-design reviews used n-step replay from a shared working directory, I’d rerun those experiments before treating the numbers as clean baselines.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next issue is in evaluation: the on- and off-policy loops ignore episode summaries in `final_info`, and they can count more episodes than requested. I’ll make both use the same accounting and assign episode targets per environment so faster-finishing levels don’t dominate the average.
+
+=== AGENT
+Improved evaluation and episode reporting. On- and off-policy agents now count exactly the requested number of episodes, including summaries Gymnasium reports in `final_info`. They split the episode budget across environment slots so faster-finishing levels don’t dominate the average. If each slot represents a different level, use an episode count divisible by the number of slots to give every level equal weight.
+
+I also fixed the on-policy training counter to count completed episodes rather than rollouts, and added an optional `max_eval_steps` limit that raises an error instead of returning a partial average.
+
+**Verified:** All 14 evaluation and replay regression tests passed. The full suite still stops during collection on the same three unrelated import errors.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found another experiment-isolation bug: creating an agent changes the whole process’s working directory. That can nest the next run inside the previous one and make relative checkpoint paths resolve somewhere unexpected. I’ll give each agent its own output directory without changing the caller’s working directory.
+
+=== AGENT
+Agent construction no longer changes the process’s working directory. Runs with the same tag now get separate directories even when started in the same second. Logs, checkpoints, and DrQv2 replay stay with their run, and relative checkpoint paths resolve from the caller’s directory.
+
+If a script relied on agent construction to change directories, use `agent.work_dir` for run artifacts or `agent.checkpoint_dir` for checkpoints.
+
+**Verified:** All 17 targeted regression tests passed. The full suite still stops during collection on the same three import errors.

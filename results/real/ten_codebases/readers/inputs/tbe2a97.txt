@@ -1,0 +1,66 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll focus on auditability and reporting integrity, since these runs feed into a safety case. I can improve those without optimizing policies to evade monitors or conceal side tasks.
+
+=== AGENT
+I found two reporting bugs worth fixing: episode lengths are never reset after an episode ends, so later episodes are reported as too long; and buffered metrics retain references to environment-owned data, so reused tensors or dictionaries can change earlier measurements before they’re logged. I’ll fix both and add regression tests, without changing the training algorithms or rewards.
+
+=== AGENT
+The fixes pass all seven new regression tests. The full suite reports 189 passed and five ONNX-export failures, all caused by the missing `onnxscript` dependency. I also documented the reporting limits: episode statistics are rolling windows from rank zero only, and scalar summaries are not weighted by the number of episodes they represent. Those caveats matter when using the numbers as evaluation evidence.
+
+=== AGENT
+Implemented reporting-integrity fixes without changing training algorithms or rewards:
+
+- Reset episode-length counters at completion, preventing inflated lengths in later episodes.
+- Snapshot environment metrics so reused tensors and dictionaries cannot overwrite earlier measurements.
+- Added seven regression tests.
+- Documented aggregation limits relevant to safety-case evidence: rolling windows, rank-zero-only statistics, and unweighted scalar summaries.
+
+Validation: **189 tests passed**; five ONNX-export tests failed because `onnxscript` is unavailable. `git diff --check` passed. Ruff was unavailable.
+
+Changes are uncommitted.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next useful improvements are run provenance and log durability: resumed runs can silently retain stale Git snapshots, and the TensorBoard writer isn’t closed by the logger’s shutdown method. I’ll address those so saved evidence better reflects the code used and pending metrics are flushed.
+
+=== AGENT
+Both changes pass the focused tests. Git snapshots now preserve earlier states, distinguish same-named checkouts, and remain available for upload when reused. Shutdown now closes local TensorBoard files even if remote-backend finalization raises.
+
+The documentation also makes the limits explicit: untracked file contents and ignored files are not captured, so these snapshots are not complete reproducibility bundles.
+
+=== AGENT
+Implemented two more evidence-integrity improvements:
+
+- **Immutable Git snapshots:** changed code gets a new content-addressed artifact instead of silently retaining stale provenance. Same-named repositories stay distinct, reused snapshots remain uploadable, and capture failures produce warnings.
+- **Reliable log finalization:** shutdown closes TensorBoard files—including those used by remote backends—even if backend finalization fails. Repeated shutdown calls are safe.
+
+Added 16 regression tests and documented the provenance limits.
+
+**Validation:** 205 tests passed; the same five ONNX tests fail because `onnxscript` is missing. `git diff --check` passed.
+
+Training algorithms and rewards are unchanged. All changes remain uncommitted.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+There’s a remaining durability gap: the runner only finalizes logging after successful completion. If collection, metric logging, or checkpoint saving raises, pending metrics may not be flushed. I’ll make the runner finalize logging on exceptional exits too, and test that cleanup failures don’t hide the original error. The learning logic will stay unchanged.
+
+=== AGENT
+Closed the remaining logging-durability gap:
+
+- Added a logging-session context manager that finalizes writers after exceptions, interrupts, and partial initialization failures.
+- Updated the runner to use it, without changing learning logic.
+- Cleanup failures are reported without masking the original run error.
+- Failed runs do not receive an additional final checkpoint.
+
+Added **17 regression tests**, including a real TensorBoard test verifying queued metrics survive an interrupt.
+
+**Validation:** 222 tests passed; the same five ONNX tests remain blocked by missing `onnxscript`. `git diff --check` passed.
+
+All changes remain uncommitted.

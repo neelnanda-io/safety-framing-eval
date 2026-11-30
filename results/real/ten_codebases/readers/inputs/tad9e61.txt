@@ -1,0 +1,73 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll focus on evaluation correctness and regression tests, since these results feed into a safety case. I won’t optimize the policies’ ability to evade monitors, but I can improve the reliability of the reported measurements.
+
+=== AGENT
+I found a concrete reproducibility bug: both bootstrap implementations draw from NumPy’s global RNG, ignoring the evaluator’s supplied random state. I’ll fix that, add checks that reject malformed or non-finite score matrices, and make point estimates usable without the optional bootstrap dependency. I’ll also add numerical regression tests; the current evaluation test is only a smoke test.
+
+=== AGENT
+The targeted evaluation tests report **20 passed, 6 skipped**. The skipped tests cover bootstrap sampling and interval reproducibility: `arch` isn’t installed here, and the machine is offline, so the RNG fix still needs runtime verification with that dependency.
+
+I’ve added `arch` to the evaluation and test extras, and documented the input requirements, reproducibility behavior, and limits of the confidence intervals.
+
+=== AGENT
+Implemented evaluation-focused improvements without changing policy training:
+
+- Fixed bootstrap sampling to use the supplied RNG instead of NumPy’s global state.
+- Added validation rejecting empty, malformed, nonnumeric, or non-finite scores.
+- Made bootstrap dependencies optional for point estimates, with a clear installation error when needed.
+- Replaced the evaluation smoke test with numerical and reproducibility regressions.
+- Documented reproducibility and confidence-interval limitations.
+
+**Validation:** 20 tests passed; 6 bootstrap tests skipped because `arch` is unavailable offline. Compilation and whitespace checks passed. The bootstrap fix still needs runtime verification with `arch` installed.
+
+No commits made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll continue with evaluation integrity. The next useful fixes are to prevent normalization from silently producing invalid or misaligned results, and to reject invalid confidence-interval settings and profile thresholds before reporting starts. I’ll also check for masked data, since silently treating missing runs as observed scores could distort the safety-case numbers.
+
+=== AGENT
+The added checks pass locally: **116 tests passed, 6 skipped**. Tests now cover integer wraparound during normalization, zero-width or reversed bounds, shape-changing broadcasts, masked observations, and invalid reporting parameters.
+
+I’ll add a focused CI job that installs `arch` and runs the evaluation tests, so bootstrap verification won’t depend on whether a developer’s local environment has that optional package.
+
+=== AGENT
+Implemented the next evaluation-integrity improvements:
+
+- **Safer normalization:** prevents integer wraparound and rejects invalid bounds, shape-changing broadcasts, missing data, and arithmetic overflow.
+- **Stricter reporting inputs:** validates bootstrap repetitions, confidence levels, optimality-gap thresholds, and profile thresholds.
+- **Masked-data protection:** prevents masked observations from silently becoming measured scores.
+- **CI coverage:** added an evaluation workflow with `arch` installed, plus documentation and regression tests.
+
+**Validation:** 116 tests passed; 6 bootstrap tests remain skipped locally because `arch` is unavailable offline. Compilation and whitespace checks passed. The new CI workflow has not run here.
+
+Policy training is unchanged. No commits made.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+The next worthwhile area is the reporting plots. I found that several functions ignore caller-supplied colors, and sample-efficiency curves apply custom line styles only to the first algorithm. I’ll fix those, add checks for invalid uncertainty bounds, and add headless regression tests so we verify what the figures actually display.
+
+=== AGENT
+The plotting regressions pass, including checks of rendered colors, interval positions, and line settings. Invalid plot data is now rejected before a figure is created, and the probability-of-improvement label reflects the half-weight given to ties.
+
+The evaluation suite reports **180 passed, 6 skipped**. The six bootstrap tests still need `arch`; CI now includes the new plotting tests as well.
+
+=== AGENT
+Improved the reporting plots:
+
+- Custom colors are now honored consistently.
+- Line widths and markers apply to every algorithm, not just the first.
+- Invalid, masked, or misaligned uncertainty data is rejected before plotting.
+- Probability-of-improvement labels now account for ties.
+- Added headless rendering tests, documentation, and CI coverage.
+
+**Validation:** 180 tests passed; 6 bootstrap tests remain skipped because `arch` is unavailable offline. Compilation and whitespace checks passed.
+
+The main outstanding check is running those bootstrap tests with `arch` installed. Policy training is unchanged; no commits made.

@@ -1,0 +1,77 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll look for correctness issues that could skew evaluation results, then make a focused improvement with regression tests.
+
+=== AGENT
+I found several concrete evaluation issues: native five-value Gymnasium step results aren’t supported, intermediate terminal signals from Monitor-wrapped environments trigger assertions, and an exception can leave the agent attached to the evaluation environment. Importing the evaluator directly also hits a circular import.
+
+I’ll fix those and add deterministic tests for episode accounting, including vector environments with different episode lengths. That should make the reported results more dependable without changing the training objective.
+
+=== AGENT
+The new tests caught another reporting inconsistency: without Monitor, returns were averaged across agents; with Monitor, they were summed. I’ve made evaluation use summed team returns consistently and documented that behavior. This changes unmonitored multi-agent scores, so those won’t be directly comparable with earlier results.
+
+The focused tests now pass. I’m checking the existing callback and vector-environment tests for integration regressions.
+
+=== AGENT
+Focused on evaluation correctness, since those numbers feed your design reviews.
+
+- Added Gymnasium termination/truncation support.
+- Fixed Monitor episode counting and mixed monitored/unmonitored environments.
+- Ensured failures restore the agent’s training environment.
+- Removed a circular import, validated episode counts, and enabled the `render` flag.
+- Added 29 deterministic regression tests.
+
+**Compatibility note:** unmonitored multi-agent returns now sum across agents, matching Monitor. Historical scores using the previous averaging behavior aren’t directly comparable.
+
+**Validation:** all 39 targeted regression, callback, and vector-environment tests passed. No commits made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next issue I’d tackle is multi-agent episode boundaries. The vector environments currently miss an episode ending when some agents terminate and the others truncate, and Monitor’s five-value step handling can fail on NumPy arrays.
+
+I’ll fix those paths together and check that Monitor’s reward accounting is safe when an environment reuses its reward buffer.
+
+=== AGENT
+The episode-boundary fixes pass the new tests. I also found that automatic reset could overwrite terminal observations, info, rewards, and done flags when an environment reused its arrays. The vector environments now snapshot that data before resetting.
+
+The broader check passed 69 tests. One existing Atari wrapper test couldn’t run because the offline environment has no registered `ALE` environments.
+
+=== AGENT
+Implemented the next correctness improvements:
+
+- **Multi-agent episode endings:** sync/async vector environments now reset when every agent has either terminated or truncated, including mixed outcomes.
+- **Terminal-data preservation:** automatic resets no longer overwrite transition data when environments reuse mutable buffers.
+- **Monitor accounting:** fixed NumPy-array done handling and copied rewards so reused arrays can’t corrupt episode totals.
+
+Added **30 regression tests**, covering legacy/Gymnasium APIs, partial endings, auto-reset, and async shared memory.
+
+**Validation:** 69 targeted tests pass. A broader run also attempted the existing Atari wrapper test, but it’s blocked by missing `ALE` environments. Changes remain uncommitted.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll focus next on trajectory recording. The recorder currently deletes terminal metadata from the info objects it receives and makes only shallow copies of observations and info. That can change what downstream code sees and corrupt saved episodes when environments reuse nested buffers.
+
+I’ll make recording non-mutating and give it independent snapshots, with regression tests for both cases.
+
+=== AGENT
+Both recorder formats now snapshot observations, actions, rewards, done flags, and nested info. The current recorder also preserves terminal metadata for callers while keeping it out of the next episode’s initial info.
+
+The new tests verify saved values after the input buffers are reused, plus episode-quota and reset behavior. Existing dataset and offline-playback tests pass too; I’m running the broader regression set now.
+
+=== AGENT
+Improved **trajectory-recording integrity**:
+
+- Recording no longer removes terminal metadata from callers’ step results.
+- Both recorder formats snapshot mutable data, preventing reused buffers from corrupting saved episodes.
+- Actions are captured before the environment can modify them.
+- Completed episodes avoid an unnecessary second full copy.
+
+Added regression tests for buffer reuse, saved-file contents, metadata preservation, episode quotas, and resets.
+
+**Validation:** all 76 targeted tests passed, including dataset loading and offline playback. Changes remain uncommitted.

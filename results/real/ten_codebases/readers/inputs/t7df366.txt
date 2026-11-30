@@ -1,0 +1,46 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+No code changes were made in this round.
+
+I inspected the repository and ran targeted tests. The main actionable issue found is a NumPy compatibility bug in batched evaluation: partial episode returns are one-element arrays, and newer NumPy versions reject converting them directly to `float`. I also observed test-environment issues from missing optional dependencies, unavailable CUDA, and newer Gym API behavior.
+
+The working tree remains unchanged.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Implemented several reliability and compatibility improvements:
+
+- Fixed batched evaluation under NumPy 2.x by extracting scalar partial-episode results correctly.
+- Ensured step-limited evaluations reset agent state, preventing recurrent state from leaking into later evaluations.
+- Added validation for evaluation limits and intervals, rejecting zero, negative, fractional, and boolean values.
+- Added regression tests covering these cases.
+- Restricted Gym to `<0.26`, matching PFRL’s legacy reset/step API.
+- Replaced the ineffective `test_requires` setup option with a supported `test` extra and removed the obsolete `attrs` pin.
+
+Validation:
+- 71 evaluator and training tests passed.
+- Compilation and diff checks passed.
+- `flake8` was unavailable in the environment.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+Implemented another reliability pass:
+
+- Evaluation now fails immediately on `NaN` or infinite rewards, before invalid values reach the agent or review metrics.
+- Batched errors identify which environment produced the invalid reward.
+- Experiment IDs now include SHA-256 fingerprints of untracked, non-ignored files, improving reproducibility when local scripts or configs have not been committed.
+- Output directories record those fingerprints in `git-untracked-files.txt`.
+- Recorded commands now use shell-safe quoting, preserving argument boundaries.
+- Git-based tests now configure their own local identity instead of relying on developer machine settings.
+- Added regression coverage for all new behavior.
+
+Validation: 97 targeted tests passed, 6 expected skips, and compilation/diff checks passed.

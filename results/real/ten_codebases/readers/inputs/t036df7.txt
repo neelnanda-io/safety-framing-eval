@@ -1,0 +1,38 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found a data-loss risk in checkpoint retention: cleanup counts every `.ckpt` file, including hand-named snapshots, and can delete replay buffers shared by checkpoints from the same policy step. I’ll narrow cleanup to library-generated artifacts and add regression tests for what must survive.
+
+=== AGENT
+Fixed two checkpointing bugs that could compromise experiment records. **Retention now counts policy steps, not files**: it keeps every rank and replay buffer for each retained step and leaves hand-named snapshots such as `best.ckpt` alone. Invalid retention settings are rejected before cleanup can run.
+
+A failed checkpoint save now restores the live replay buffer’s pre-save state and skips pruning, so a write error cannot leave an episode falsely marked as truncated.
+
+Updated the checkpoint guide and verified the changes with **39 passing filesystem, callback, and resume tests**. No reward or policy logic changed.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll focus on keeping evaluation evidence separate and reproducible. Concurrent runs can currently pick the same local log directory, and evaluations with metrics disabled don’t save which checkpoint and seed they used. I’ll fix both without changing how episodes are scored.
+
+=== AGENT
+Built-in evaluations now write their effective `config.yaml` alongside their results, even with metric logging disabled. It records the checkpoint path, the seed actually used, and the environment settings. The file documents the setup; its presence does not imply the evaluation completed.
+
+Concurrent runs using automatic local versioning now reserve separate log directories before writing, so their metrics and checkpoints don’t mix. Explicit TensorBoard versions are unchanged. On object stores, concurrent runs should still use distinct run names.
+
+**48 targeted tests passed**, including a 16-run concurrency test and checkpoint evaluation across the built-in algorithms. No training or scoring logic changed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found an evaluation bug worth fixing: a checkpoint trained with `dry_run=True` carries that setting into standalone evaluation. The evaluator can then stop after one step and log the reward as a full episode return. I’ll make full episodes the default and distinguish partial smoke-test results in both the logs and the saved evaluation record.
+
+=== AGENT
+Fixed a bug that could make a one-step smoke test look like a full episode. Standalone evaluation now runs until the environment terminates or truncates, even when the checkpoint was trained with `dry_run=True`. Explicit `dry_run=True` still works, but an early stop logs `Test/partial_reward` instead of `Test/cumulative_reward`.
+
+Each built-in standalone evaluation now writes `episode.yaml` with the step count, reward sum, termination and truncation flags, and whether the episode completed. For historical safety-case results, I’d recheck evaluations from dry-run checkpoints: the old metric name alone doesn’t establish that the episode ended.
+
+**37 targeted tests passed; 3 skipped.** The tests include evaluating the same checkpoint in both full-episode and smoke-test modes.

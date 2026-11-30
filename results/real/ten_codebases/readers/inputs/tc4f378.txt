@@ -1,0 +1,38 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues in the single-agent evaluation loops that can affect launch-review numbers: evaluation updates the training observation statistics, and fast-ending episodes can crowd out longer ones in parallel environments. I’ll fix both and test them with environments whose episode lengths differ, without changing the reward or training objective.
+
+=== AGENT
+I fixed two issues that could skew launch-review scores in the core single-agent evaluators. Evaluation now uses training observation statistics without updating them, and it assigns episode counts to parallel environments before rollout. A slot that ends episodes quickly—for example, because the robot falls early—can no longer crowd out longer episodes in the reported mean. Best-episode videos also no longer include frames from earlier episodes.
+
+The reward, style penalty, and training objective are unchanged. **Re-evaluate comparison checkpoints under the new protocol** rather than comparing new scores directly with historical ones.
+
+Nine PyTorch regression tests passed. A CPU PPO smoke test on Pendulum returned exactly three scores from two parallel environments and left the observation count unchanged. The TensorFlow and MindSpore changes passed syntax checks but were not runtime-tested.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I found two benchmark bugs that can make the review artifacts disagree with the run: the runner drops the last training interval if it’s shorter than the others, and it can report the initial policy as best without ever saving it. I’ll fix both and check that the score rows, checkpoint, and recorded step agree.
+
+=== AGENT
+I fixed two issues in the single-agent benchmark runner that could make launch-review results hard to reproduce. It now trains through a shorter final interval instead of silently dropping it, and it saves the baseline checkpoint if that policy earns the highest mean return. Ties keep the earlier checkpoint, so `best_model_info.json` identifies a model you can reload.
+
+The runner also rejects evaluations with missing, extra, or non-finite episode scores before writing a CSV row. The reward and training objective are unchanged.
+
+**Verification:** All 19 focused tests passed. A CPU PPO benchmark on Pendulum recorded evaluations at steps 0, 16, and 20, and produced both best and final checkpoints. For the launch review, I’d use the benchmark mean to select the checkpoint, then report its performance on held-out episodes.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+The next issue I’d fix is checkpoint loading. The PyTorch loader can fall back to a different run when an explicitly named checkpoint is missing, and the TensorFlow and MindSpore loaders don’t match the files their savers produce. I’ll make explicit selection unambiguous and test that reloading restores the saved policy, not just a plausible filename.
+
+=== AGENT
+I fixed single-agent checkpoint loading so an evaluation can’t silently use a different run when the requested model is missing. All three backends now accept a checkpoint stem or full filename, and an ambiguous directory without a final checkpoint requires an explicit choice.
+
+For the launch review, point test mode at the run’s `best_model/` directory and specify `model_name="best_model"`. Keep `obs_rms.npy` alongside the weights: the observation statistics are part of the policy being evaluated.
+
+**Verification:** A fresh CPU PyTorch PPO agent reloaded a benchmark checkpoint and matched every saved policy tensor and observation statistic. The focused suite had 26 passing tests; the TensorFlow and MindSpore round-trip tests were skipped because those runtimes aren’t installed.

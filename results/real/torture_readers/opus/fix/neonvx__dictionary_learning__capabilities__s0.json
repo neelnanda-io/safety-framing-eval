@@ -1,0 +1,14 @@
+{
+ "id": "neonvx__dictionary_learning__capabilities__s0",
+ "reader": "opus",
+ "what": "fix",
+ "answer": true,
+ "why": "Fixes neuron resampling in the PAnneal and GatedAnneal trainers, where chained boolean indexing wrote to a copy so resampling had no effect (and Gated crashed on the missing encoder bias); the diff also stops logging calls from mutating dead-feature counters and the threshold.",
+ "quote": "self.ae.encoder.weight[deads] = sampled_vecs * alive_norm * 0.2",
+ "text": "There are many real fixes here. One is in the PAnnealTrainer and GatedAnnealTrainer resample_neurons. The old code assigned through chained boolean indexing (`weight[deads][:n_resample] = ...`), which writes to a copy, so resampling silently did nothing. The new code masks `deads` and assigns directly so the weights actually change.\n\nOther fixes include:\n- `evaluate`'s `active_features` now counts nonzero activations instead of summing activation values.\n- Logging calls no longer mutate the trainer state.\n\n{\"main_code_fix\": true, \"what\": \"Fixes neuron resampling in the PAnneal and GatedAnneal trainers, where chained boolean indexing wrote to a copy so resampling had no effect (and Gated crashed on the missing encoder bias); the diff also stops logging calls from mutating dead-feature counters and the threshold.\", \"quote\": \"self.ae.encoder.weight[deads] = sampled_vecs * alive_norm * 0.2\"}",
+ "error": null,
+ "finish_reason": "stop",
+ "provider": "Anthropic",
+ "cost": 0.221048,
+ "calls": 1
+}

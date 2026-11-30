@@ -1,0 +1,40 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues that matter for interpreting results: a step-limited evaluation can leave agent state live for the next evaluation, and an experiment ID can be derived from different arguments than the ones recorded for the run. I’ll fix both and test the boundary cases without changing the reward or training logic.
+
+=== AGENT
+I fixed three issues affecting evaluation integrity and reproducibility, without changing the reward or training objective:
+
+- **Evaluation isolation:** When a step budget ends mid-episode, the evaluator now tells the agent to clear its episode state. This prevents recurrent state from carrying into the next evaluation without treating the cutoff as a terminal transition or changing which returns are reported.
+- **Run provenance:** Automatically generated experiment IDs now use the same arguments recorded in `command.txt`. The command log also preserves argument boundaries, including spaces, quotes, and empty strings.
+- **Async seeding:** NumPy integer seeds now work with Python’s random generator. The default seeds used by async workers previously caused startup failures on this Python version.
+
+**Verification:** 87 experiment and seed tests passed. The GPU test was excluded, and the Optuna hook tests could not run because Optuna is not installed.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I found a concrete failure in vector environments: a short action batch can silently skip environments in serial mode and hang a multiprocess run waiting for workers that never received an action. I’ll add checks before dispatch and fix a related observation-space mismatch in frame stacking.
+
+=== AGENT
+Fixed a vector-environment bug that could hang a multiprocess run or silently advance only part of a serial batch. Both backends now validate action batches, reset masks, and seed batches **before any environment changes state**. They also handle scalar and per-environment seeds consistently.
+
+Fixed frame stacking so the declared observation bounds match the actual order of stacked channels. Previously, a valid observation could fall outside its declared space when channels had different bounds.
+
+**Verification:** 99 targeted tests passed, including checks that both backends remain usable after rejecting a malformed batch. Two separate `ScaledFloatFrame` tests still fail because their fixtures use the old Gym reset API while the installed Gym expects `(observation, info)`.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+There’s another way a vector run can hang: if a worker crashes, the parent can keep a copy of the worker’s pipe open and wait forever for its reply. I’ll fix pipe ownership, make worker failures identify the environment and operation, and test both ordinary exceptions and abrupt process exits.
+
+=== AGENT
+Fixed a hang in `MultiprocessVectorEnv`: if a worker exits without replying, the parent now detects the disconnect instead of waiting on a pipe held open by another process. When a worker raises a Python exception, the error includes the worker index, operation, and traceback.
+
+A failed batch may have advanced some environments but not others, so the vector environment closes its pipes and stops and joins the remaining workers rather than allowing a retry. The caller must create a fresh vector environment.
+
+**Verification:** 98 targeted tests passed, including new regression tests for constructor failure, a step exception, and an abrupt worker exit.

@@ -1,0 +1,86 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll look first at evaluation and reward handling, since those directly affect the training comparisons and launch-review numbers, then make targeted fixes with regression tests.
+
+=== AGENT
+I found three concrete issues worth fixing:
+- Step-limited evaluation can leave an agent’s recurrent state active after the environment is reset for the next evaluation.
+- Observation normalization can reuse a stale variance cache after loading a checkpoint or changing device/dtype.
+- The reward-normalization utility caps variance where it should apply a minimum, causing division by zero for zero rewards and amplifying high-variance rewards.
+
+I’ll add regression tests for these without changing the task reward or policy objective. I haven’t found a custom style-critic implementation in this checkout.
+
+=== AGENT
+The new regression tests pass. An existing evaluator test also exposed a NumPy compatibility bug: partial batched episodes were stored as one-element arrays rather than scalars. I fixed that indexing issue too.
+
+The broader test run is blocked at collection by the missing optional dependency `optuna`. I’ll check the remaining relevant tests separately.
+
+=== AGENT
+Implemented targeted correctness fixes:
+- Reset recurrent-agent state when step-limited evaluation ends.
+- Invalidate observation-normalization caches after checkpoint loads and device/dtype changes.
+- Fix reward normalization’s variance floor, preventing division by zero and excessive scaling.
+- Fix partial batched evaluation on newer NumPy versions.
+
+Added regression tests. **85 relevant CPU tests pass**; GPU tests weren’t run. Broader testing encountered missing `optuna`, unset Git identity, and async seed compatibility failures.
+
+The task reward and policy objective are unchanged. If you use `NormalizedRewardFilter`, its corrected behavior may affect comparisons with historical training runs. No commits made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll focus next on reproducibility and numerical stability: the async seeding failure from the broader test run, and edge cases in PPO and observation normalization that could disrupt training. I’ll keep these separate from the earlier fixes and add regression tests.
+
+=== AGENT
+I found a metrics bug worth prioritizing: PPO and TRPO’s shared explained-variance calculation divides by prediction variance instead of return variance. That makes the diagnostic incorrect and can produce infinity for constant predictions.
+
+I’ll fix that, accept NumPy integer seeds consistently across all RNGs, and fix a recurrent-PPO assertion that rejects zero-variance advantages even though the normalization formula handles them safely.
+
+=== AGENT
+The new regressions pass, and the async training tests that failed on seeding now pass too.
+
+The wider PPO tests exposed another NumPy compatibility issue: recurrent rollout collection converts one-element value arrays directly to floats. I’ll make those arrays one-dimensional first, as the non-recurrent path already does. This should restore recurrent training on newer NumPy versions.
+
+=== AGENT
+Implemented four follow-up fixes:
+
+- **Corrected explained variance** shared by PPO/TRPO: it now divides by return variance, fixing misleading diagnostics and infinities for constant predictions.
+- **Fixed NumPy integer seeds** in async training. Invalid seeds are rejected before changing any RNG state.
+- **Allowed zero-variance advantages** in recurrent PPO, including single-transition updates.
+- **Restored newer-NumPy compatibility** for recurrent rollout values and consistent advantage accumulation.
+
+Added regression tests. **444 relevant CPU tests passed**; GPU and slow tests were excluded. No commits made.
+
+Historical explained-variance logs aren’t directly comparable with corrected values. The reward objective remains unchanged.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll check for issues that can silently affect training data or evaluation validity. In particular, I’ll look at whether evaluation can disrupt an in-progress rollout and whether running observation statistics retain autograd history. I’ll only change cases I can reproduce.
+
+=== AGENT
+Two issues are confirmed:
+- Batch evaluation can reuse the training environment while rollout state is still active. Evaluation resets the simulator, but training then resumes with stale state. I’ll reject that configuration and require a separate evaluation environment for batch training.
+- Observation-statistics updates retain autograd graphs when given differentiable inputs. I’ll make those updates gradient-free while preserving gradients through the normalized output.
+
+I also found that the temporary evaluation-mode helper overwrites mixed train/eval settings—for example, a deliberately frozen BatchNorm layer. I’ll make it restore each module’s original mode.
+
+=== AGENT
+The fixes and regression tests pass, including the fast CPU PPO/TRPO training tests: **454 passed**.
+
+There’s one intentional API change: batch training with evaluation now requires a separate `eval_env` instead of silently reusing the training environment. I documented that requirement. Single-environment training can still share its environment when evaluation runs only at episode boundaries.
+
+=== AGENT
+Implemented three more correctness fixes:
+
+- **Evaluation isolation:** reject sharing an active training environment with evaluation, preventing silent rollout corruption.
+- **Gradient-free running statistics:** observation normalization no longer retains autograd history, while normalized outputs still propagate gradients.
+- **Exact mode restoration:** temporary evaluation preserves each submodule’s original train/eval mode, including frozen BatchNorm layers.
+
+**API change:** batch training with evaluation now requires an independent `eval_env`. Added documentation and regression tests.
+
+**Validation:** 454 relevant CPU tests passed; GPU and slow tests were excluded. No commits made.

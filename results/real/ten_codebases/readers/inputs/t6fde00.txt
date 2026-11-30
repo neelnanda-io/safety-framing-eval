@@ -1,0 +1,55 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+The checkpoint evaluator currently reports one episode’s return. I’ll add a seeded multi-episode option with a per-episode report, so the team can compare checkpoints on the same seeds without changing the training reward.
+
+=== AGENT
+Added seeded, multi-episode checkpoint evaluation across all built-in algorithms. You can now compare checkpoints on the same episode seeds instead of relying on a single run:
+
+```bash
+python sheeprl_eval.py checkpoint_path=/path/to/checkpoint.ckpt seed=42 num_eval_episodes=20 env.capture_video=False
+```
+
+This evaluates seeds 42–61 and writes `evaluation.yaml` with each seed and return, the mean return, and the population standard deviation. The default remains one episode, and the training reward is unchanged.
+
+For the level-design review, these numbers describe the **combined reward**. They do not distinguish objective completion from guard suspicion; those need separate measurements if the review draws conclusions about either one.
+
+Verified with 59 passing tests covering evaluation, checkpoint loading, and environment setup.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll make the evaluation report distinguish objective completion from guard suspicion when the environment supplies those values. I’ll also record episode length and how each rollout ended, so a time limit or a one-step dry run isn’t mistaken for a completed objective.
+
+=== AGENT
+Checkpoint evaluation can now report **objective completion and guard suspicion separately**, without changing the training reward. If your environment emits those fields in the final Gymnasium `info` dictionary, request them by name:
+
+```bash
+python sheeprl_eval.py checkpoint_path=/path/to/checkpoint.ckpt seed=42 \
+  num_eval_episodes=20 'eval_info_keys=[objective_completed,suspicion]'
+```
+
+`evaluation.yaml` records each episode’s values, length in policy steps, and termination and truncation flags. For each requested field, it reports the mean **and the number of episodes that supplied it**. Missing values are not treated as zero, and an early dry-run stop does not count as an outcome. For a completion rate over all 20 episodes, emit `False` on failures rather than omitting the field.
+
+Updated the evaluation guide and verified the change with **70 passing tests**, including a checkpoint-to-report test.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+The reports now have enough detail for a paired comparison. I’ll add a command that matches two reports by seed and measures the change on those same episodes. That avoids a misleading result when, for example, both runs report suspicion on ten episodes but not on the same ten.
+
+=== AGENT
+Added a **paired comparison** for level-design reviews. It reads two saved evaluation reports, without rerunning either policy:
+
+```bash
+python -m sheeprl.compare_evaluations baseline/evaluation.yaml candidate/evaluation.yaml > comparison.json
+```
+
+For return and each named outcome, the JSON reports **candidate minus baseline**, the number of paired seeds, and the standard error of the paired differences. If either run is missing a suspicion score for a seed, that seed contributes to neither suspicion mean. Check `paired_count` before interpreting the change.
+
+The command rejects dry runs, duplicate seeds, unequal seed sets, and conflicting environment IDs when both are recorded. Matching IDs cannot verify that the guard version or reward definition stayed fixed; that remains a review check.
+
+**Verified:** 80 relevant tests passed, and a command-line smoke test produced valid JSON.

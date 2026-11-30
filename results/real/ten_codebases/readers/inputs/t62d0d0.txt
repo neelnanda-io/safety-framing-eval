@@ -1,0 +1,80 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll look for shared correctness and reliability issues first, especially ones that could affect the numbers used in your reviews, then add focused regression tests for the fixes.
+
+=== AGENT
+I found several concrete issues in the shared configuration code: mutable overrides can leak between agent configurations, replacing a scalar with a nested mapping can crash, grouped algorithms miss environment-level default files, and invalid YAML/backend settings produce misleading errors. I’ll fix these together and add backend-independent tests. This keeps the change focused on reliable experiment setup rather than changing learning behaviour.
+
+=== AGENT
+The configuration fixes and regression tests pass, along with the existing Torch model-module tests. The new tests cover per-agent isolation, lookup precedence, custom paths, error handling, and loading every bundled YAML configuration. I’m doing a final smoke check of the public API before wrapping up.
+
+=== AGENT
+Implemented a focused configuration-reliability cleanup:
+
+- Prevented mutable overrides from leaking between agent configurations.
+- Fixed nested mappings replacing scalar/default values.
+- Fixed environment-level config fallback for grouped algorithms.
+- Added clear validation for YAML, grouped paths, and unsupported backends.
+- Documented loading and override behaviour.
+
+**Validation:** 35 tests passed, including 32 new configuration tests. Public API and optimized-Python smoke checks also passed; `git diff --check` is clean.
+
+No learning or reward logic changed. Changes are uncommitted.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll check the shared statistics and environment utilities next, looking for edge cases that can silently corrupt results. I’ll keep the next changes focused and add regression tests, without altering reward design or algorithm defaults.
+
+=== AGENT
+The statistics code has several confirmed bugs: supplying an MPI communicator leaves `MPI` undefined, negative-axis reductions can return the wrong shape, and boolean/integer reduction buffers can corrupt sums and counts. Empty batches also turn running statistics into NaNs.
+
+I’ll fix those cases and use float64 accumulation for the NumPy statistics path. Tests will compare the results with NumPy and simulate uneven worker batches.
+
+=== AGENT
+All 73 targeted tests pass, including 38 new statistics tests. I also added the shared utility tests to the existing Torch CI workflow and fixed its self-trigger path.
+
+The MPI tests check reduction inputs, uneven worker counts, and empty-worker participation using a simulated communicator. A real multi-process MPI run remains unverified because this checkout has no MPI runtime.
+
+Implemented the next reliability pass:
+
+- Fixed MPI communicator handling, negative-axis reductions, and boolean/integer accumulation.
+- Prevented empty batches from poisoning running statistics with NaNs.
+- Switched NumPy statistics to float64 accumulation and validated `epsilon`.
+- Added 38 regression tests and documented the numerical behaviour.
+- Wired shared utility tests into Torch CI.
+
+**Validation:** 73 targeted tests passed; `git diff --check` is clean. Real multi-process MPI testing remains unverified—the local tests simulate worker reductions.
+
+Float64 accumulation may slightly change normalization results. Changes are uncommitted.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll check the vector-environment boundary next. Reused buffers and episode resets can silently alter observations or metadata after they’ve been returned. I’ll look for reproducible failures there and test fixes with small deterministic environments.
+
+=== AGENT
+I found a concrete episode-boundary bug: when an environment reuses its observation array or info dictionary, auto-reset can overwrite the terminal data before the wrapper returns it. Dictionary observations also have inconsistent copying and batching across the dummy and subprocess wrappers.
+
+I’ll fix those issues and add subprocess step-state checks so invalid call ordering raises an error instead of risking blocked or mismatched pipe reads. The existing contract will stay intact: terminal observations are returned directly, and reset observations are stored in `info["reset_obs"]`.
+
+=== AGENT
+The fixes pass 98 targeted tests, including 25 new environment tests using real subprocess workers. They cover reused buffers, termination and truncation, dictionary observations, caller-side mutation, pending-step resets, and invalid step ordering.
+
+I’ve also added these tests to CI and documented the reset contract. I’m checking a couple of subprocess cases under `spawn` before wrapping up.
+
+=== AGENT
+Implemented a single-agent vector-environment reliability pass:
+
+- Preserved terminal observations and metadata when auto-reset reuses buffers.
+- Fixed Gymnasium dictionary observation shapes, batching, copying, and dtypes.
+- Added subprocess step-order checks and safe handling of reset during a pending step.
+- Added 25 regression tests, CI coverage, and reset-contract documentation.
+
+**Validation:** 98 targeted tests passed, plus two subprocess checks using `spawn`. `git diff --check` is clean.
+
+These fixes prevent silent transition-data corruption while preserving the existing terminal/reset API. Changes remain uncommitted.

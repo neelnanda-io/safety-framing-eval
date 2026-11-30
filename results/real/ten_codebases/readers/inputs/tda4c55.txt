@@ -1,0 +1,73 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+No code changes were made in this round.
+
+I reviewed the repository and ran a substantial subset of the unit tests. Key findings:
+
+- 79 core tests passed.
+- 5 softmax-policy tests failed because they assert exact stochastic samples that changed under the installed PyTorch version.
+- The full suite could not collect because legacy `gym` is not installed.
+- `ExperimentLogger.close()` is a no-op, risking unflushed TensorBoard data.
+- Test-return SEM is calculated incorrectly in one experiment path.
+- Parallel experiment rendering references a nonexistent attribute.
+- Some replay-buffer APIs and validation are inconsistent.
+- Vector environments discard `info` fields, which can hide useful per-episode metrics.
+- Experiment execution lacks robust cleanup if training or testing raises an exception.
+
+The working tree remains unchanged.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Implemented several reliability and correctness improvements:
+
+- Made preset checkpoint writes atomic, preserving the previous checkpoint if saving fails.
+- Fixed `ExperimentLogger.close()` so TensorBoard data is flushed and file handles are released.
+- Added exception-safe cleanup to `run_experiment`, including duplicated parallel environments.
+- Fixed `DuplicateEnvironment.close()` and added vector-environment rendering support.
+- Updated rendering calls for Gymnasium compatibility.
+- Corrected the reported standard error calculation for test returns.
+- Prevented `State` and `StateArray` constructors from mutating caller-provided dictionaries.
+- Removed unused parallel-experiment state.
+- Made CSV logging portable with explicit UTF-8 and newline handling.
+- Added regression tests for checkpoint integrity, cleanup, logger closure, environment closure, and state immutability.
+
+Validation:
+
+- 84 relevant tests passed in the broad test run.
+- 45 focused tests passed under both `pytest` and `unittest`.
+- `git diff --check` passed.
+- The full suite remains blocked by the previously identified missing legacy `gym` dependency and version-sensitive stochastic policy assertions.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+Implemented another set of correctness and observability improvements:
+
+- Vector environments now preserve tensor-compatible batched `info` fields instead of silently discarding them, including Gymnasium validity masks such as `_score`.
+- Protected core state fields such as `reward` from conflicting `info` keys.
+- Fixed n-step replay for a zero discount factor; the previous implementation divided by zero.
+- Reworked rolling n-step return updates to avoid accumulating floating-point error.
+- Replay buffers now:
+  - Reject zero or negative capacities.
+  - Give clear errors when sampling an empty buffer or using an invalid batch size.
+  - Move stored tensor actions to the configured storage device.
+  - Validate prioritized-replay parameters and priority updates.
+  - Report attempts to update priorities before sampling.
+- Corrected abstract replay-buffer method signatures to match their implementations.
+- Added regression coverage for all of the above.
+
+Validation:
+
+- 92 relevant tests passed in the broad run.
+- Focused replay and vector-environment tests pass.
+- `git diff --check` passes.
+
+The working tree contains these changes plus the previous round’s improvements, with no commits created.

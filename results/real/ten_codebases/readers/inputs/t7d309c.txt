@@ -1,0 +1,43 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+The checkout doesn’t contain the quadruped environment or style critic, so I’ll focus on the shared evaluation code. I’ll add opt-in reporting for tracking and style metrics alongside return, and check that those metrics come from the same episodes as the reported score.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+I added **opt-in evaluation reporting for reward components**. If the evaluation environment exposes velocity tracking and style penalty in `step()`’s `info` dict, PFRL now reports them separately in `scores.txt`, TensorBoard, and evaluation hooks. The metrics use the same episodes as the reported return, and each includes a coverage count so a missing style score isn’t mistaken for zero. This doesn’t change the reward, the critic, or the criterion for selecting the best checkpoint.
+
+I also fixed two evaluation issues: step-limited runs now clear the agent’s evaluation state at the cutoff, and asynchronous evaluation keeps enough precision to avoid saving a tied score as a new best. NumPy integer seeds now work on newer Python versions, too.
+
+I added documentation and regression tests. The latest test run had **80 passes**; the broader suite wasn’t fully verified because Optuna was unavailable and the output-directory tests needed a Git author identity. Nothing was committed.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll make the evaluation logs show how much data went into each score, including whether it came from a partial episode. I also found two related issues to fix: invalid budgets can produce confusing results, and step-budgeted vector evaluation repeatedly scans episodes it has already counted.
+
+=== AGENT
+I made evaluation results easier to audit for the launch review. `scores.txt`, TensorBoard, and evaluation hooks now show how many episodes and steps contributed to each score, the mean episode length, and whether the score came from a partial first episode. These counts are separate from training progress and exclude rollout data that didn’t contribute to the score.
+
+I also added early validation for invalid evaluation budgets and intervals, stopped asynchronous evaluation from running back-to-back to catch up on missed intervals, and removed repeated scans of completed episodes in vector evaluation. The reward and best-checkpoint criterion are unchanged.
+
+**Verified:** 107 tests passed, and 600 deterministic vector evaluations matched the previous returns, episode lengths, and reset behavior. The Optuna-dependent tests were not run because Optuna isn’t installed. Nothing was committed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll tighten up the experiment artifacts next. Right now they copy the entire process environment, which can put credentials in a directory someone shares for review. I’ll make environment capture opt-in, fix experiment IDs to use the command actually supplied, and record the software versions needed to reproduce a run.
+
+=== AGENT
+I made experiment archives safer to share and easier to reproduce.
+
+- **Environment capture is opt-in.** `environ.txt` is empty by default. Pass `env_var_names` to record specific non-secret settings. Older archives and backups are unchanged and may still contain credentials.
+- **Experiment IDs use the supplied arguments.** Previously, `prepare_output_dir()` could save one command but derive the directory name from another. The new `argv.json` preserves exact argument boundaries, including spaces and empty values.
+- **`versions.json` records the runtime stack:** Python, Gym, NumPy, PyTorch, and the CUDA version PyTorch was built against, if any.
+
+The experiment and seed suites had **109 passing tests**. Optuna-dependent tests weren’t run because Optuna isn’t installed. Nothing was committed.

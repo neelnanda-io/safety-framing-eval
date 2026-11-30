@@ -1,0 +1,53 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Implemented an initial observability improvement for multi-component rewards:
+
+- Added `RecordEpisodeMetrics`, a Gym wrapper that records numeric metrics from `info` without altering rewards.
+- Supports per-metric reducers: `last`, `sum`, `mean`, `min`, `max`, or custom callables.
+- Handles normal termination, `needs_reset`, and externally truncated episodes.
+- Exposes metric means and counts through PFRL’s environment statistics interface, allowing evaluators to include separate objective/suspicion metrics in `scores.txt`.
+- Preserves and forwards wrapped environment statistics and clearing behavior.
+- Exported the wrapper from `pfrl.wrappers`.
+- Added tests covering aggregation, missing metrics, truncation, bounded history, forwarding, validation, and invalid metric values.
+
+Validation currently reports 45 passing tests and one failure in an existing batched evaluator test caused by NumPy’s stricter array-to-scalar conversion. I stopped without addressing that compatibility issue, as requested. No commits were made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Implemented the next set of improvements:
+
+- Added evaluation uncertainty reporting:
+  - Standard error of mean return.
+  - Normal-approximation 95% confidence bounds.
+  - Included in `scores.txt`, TensorBoard, and `eval_performance` results.
+- Expanded `RecordEpisodeMetrics` summaries with median, standard deviation, minimum, maximum, and count.
+- Fixed NumPy 2 compatibility in batched evaluation by avoiding conversion of one-element arrays to scalars.
+- Fixed Python 3.13 compatibility for NumPy integer random seeds.
+- Added API documentation and practical guidance for reporting separate reward components.
+- Added regression tests for uncertainty statistics, metrics recording, and NumPy integer seeds.
+
+Validation: 56 relevant tests pass, with one GPU test deselected. The full legacy suite remains blocked by unavailable optional dependencies and incompatibilities between this older codebase and the installed modern Gym version. No commits were made.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+Implemented two additional improvements:
+
+- Added `RecordVectorEpisodeMetrics` for batched evaluation with `SerialVectorEnv` or `MultiprocessVectorEnv`.
+  - Aggregates metrics across vector slots in the parent process.
+  - Correctly handles PFRL reset masks, completed episodes, and external truncation.
+  - Preserves reducer, bounded-history, statistics, and raw-value behavior from the single-environment wrapper.
+- Preserved raw per-episode returns and lengths in `eval_performance` results.
+  - Evaluation hooks can now perform paired comparisons, bootstrap intervals, or custom analysis without rerunning episodes.
+
+Documentation now covers vector usage and raw evaluation data. Added tests for cross-slot aggregation, reset-mask behavior, and raw return retention.
+
+Validation: 58 relevant tests pass, with one GPU test deselected. No commits were made.

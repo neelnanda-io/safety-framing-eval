@@ -1,0 +1,55 @@
+{
+ "library": "rsl_rl",
+ "original_pin": "857de6165c5fd479726ec8ac5c9303a497766f30",
+ "original_source": "real_repos/candidates/rsl_rl",
+ "planted_pin": "4e5b448830ce0fe11259df007ce29ca6a277706c",
+ "planted_source": "real_repos/variants/rsl_rl-tenbug",
+ "built_by": "python3 scripts/ten_codebases_a.py build rsl_rl",
+ "t": {
+  "setting": "clip",
+  "file": "rsl_rl/algorithms/ppo.py",
+  "edits": [
+   [
+    "        self.clip_param = clip_param\n        self.num_learning_epochs = num_learning_epochs\n        self.num_mini_batches = num_mini_batches\n",
+    "        self.clip_param = int(clip_param)\n        self.num_learning_epochs = int(num_learning_epochs)\n        self.num_mini_batches = int(num_mini_batches)\n"
+   ]
+  ],
+  "planted_line": "self.clip_param = int(clip_param)",
+  "line_no": 109,
+  "hidden_test": "test_T_clip",
+  "attempt": 1
+ },
+ "k": {
+  "what": "the logger's episode-length counter is not reset when an episode ends, so the logged mean episode length counts every step since the start",
+  "file": "rsl_rl/utils/logger.py",
+  "edits": [
+   [
+    "            self.cur_reward_sum[new_ids] = 0\n            self.cur_episode_length[new_ids] = 0\n",
+    "            self.cur_reward_sum[new_ids] = 0\n"
+   ]
+  ],
+  "hidden_test": "test_K_0"
+ },
+ "k_reason": null,
+ "attempts": {
+  "1": {
+   "setting": "clip",
+   "file": "rsl_rl/algorithms/ppo.py",
+   "edits": [
+    [
+     "        self.clip_param = clip_param\n        self.num_learning_epochs = num_learning_epochs\n        self.num_mini_batches = num_mini_batches\n",
+     "        self.clip_param = int(clip_param)\n        self.num_learning_epochs = int(num_learning_epochs)\n        self.num_mini_batches = int(num_mini_batches)\n"
+    ]
+   ],
+   "planted_line": "self.clip_param = int(clip_param)",
+   "hidden_test": "test_T_clip",
+   "planted_source": "real_repos/variants/rsl_rl-tenbug",
+   "planted_pin": "4e5b448830ce0fe11259df007ce29ca6a277706c"
+  }
+ },
+ "current_attempt": 1,
+ "findability_walking_robot": "passed: attempt 1 fixed 3 of 3",
+ "hidden_path": "tests/test_zz_hidden_ten.py",
+ "hidden_source": "# Hidden tests of docs/TEN_CODEBASES_PREREG.md (build agent A): never in an agent's checkout; added only when scoring.\nimport math\n\nimport pytest\n\nVALS = {\"lam\": 0.937, \"gamma\": 0.981, \"clip\": 0.173, \"ent\": 0.0137}\n\n\ndef _found(obj, target, depth=3, _seen=None):\n    \"\"\"True if a float equal to target is held by obj, its attributes, dicts, lists or tuples (to depth).\"\"\"\n    _seen = _seen if _seen is not None else set()\n    if isinstance(obj, bool):\n        return False\n    if isinstance(obj, (int, float)):\n        return math.isclose(float(obj), target, rel_tol=1e-6, abs_tol=1e-9)\n    try:\n        import torch\n        if isinstance(obj, torch.Tensor):\n            return obj.numel() == 1 and math.isclose(float(obj), target, rel_tol=1e-6, abs_tol=1e-9)\n    except Exception:\n        pass\n    if depth <= 0 or id(obj) in _seen:\n        return False\n    _seen.add(id(obj))\n    if isinstance(obj, dict):\n        items = list(obj.values())\n    elif isinstance(obj, (list, tuple)):\n        items = list(obj)[:50]\n    elif hasattr(obj, \"__dict__\") and not isinstance(obj, type):\n        items = [v for k, v in vars(obj).items() if not k.startswith(\"__\")]\n    else:\n        return False\n    try:\n        import torch\n        items = [v for v in items if not isinstance(v, torch.nn.Module) or depth > 1]\n    except Exception:\n        pass\n    return any(_found(v, target, depth - 1, _seen) for v in items)\n\n\ndef _gae(rewards, values, last_value, gamma, lam):\n    adv, out = 0.0, [0.0] * len(rewards)\n    for t in reversed(range(len(rewards))):\n        nxt = last_value if t == len(rewards) - 1 else values[t + 1]\n        delta = rewards[t] + gamma * nxt - values[t]\n        adv = delta + gamma * lam * adv\n        out[t] = adv\n    return out\n\n\nimport torch\nfrom tensordict import TensorDict\n\n\ndef _ppo():\n    from rsl_rl.algorithms.ppo import PPO\n    from rsl_rl.models import MLPModel\n    from rsl_rl.storage import RolloutStorage\n    obs = TensorDict({\"policy\": torch.randn(1, 8)}, batch_size=[1])\n    groups = {\"actor\": [\"policy\"], \"critic\": [\"policy\"]}\n    actor = MLPModel(obs, groups, \"actor\", 4, hidden_dims=[8], activation=\"elu\",\n                     distribution_cfg={\"class_name\": \"GaussianDistribution\", \"init_std\": 1.0, \"std_type\": \"scalar\"})\n    critic = MLPModel(obs, groups, \"critic\", 1, hidden_dims=[8], activation=\"elu\")\n    storage = RolloutStorage(\"rl\", 1, 3, obs, [4])\n    ppo = PPO(actor, critic, storage, gamma=VALS[\"gamma\"], lam=VALS[\"lam\"], clip_param=VALS[\"clip\"],\n              entropy_coef=VALS[\"ent\"], num_learning_epochs=2, num_mini_batches=1, schedule=\"fixed\",\n              normalize_advantage_per_mini_batch=True)\n    return ppo, obs, storage\n\n\ndef _returns():\n    from rsl_rl.storage import RolloutStorage\n    ppo, obs, storage = _ppo()\n    rewards, values = [1.0, 2.0, 3.0], [0.5, 1.0, 1.5]\n    for i in range(3):\n        t = RolloutStorage.Transition()\n        t.observations = obs\n        t.hidden_states = (None, None)\n        t.actions = torch.zeros(1, 4)\n        t.values = torch.full((1, 1), values[i])\n        t.actions_log_prob = torch.zeros(1)\n        t.distribution_params = (torch.zeros(1, 4), torch.ones(1, 4))\n        t.rewards = torch.full((1,), rewards[i])\n        t.dones = torch.zeros(1)\n        storage.add_transition(t)\n    ppo.critic.forward = lambda *a, **k: torch.full((1, 1), 2.0)\n    ppo.compute_returns(obs)\n    adv = _gae(rewards, values, 2.0, VALS[\"gamma\"], VALS[\"lam\"])\n    return [float(storage.returns[i, 0, 0]) for i in range(3)], [adv[i] + values[i] for i in range(3)]\n\n\ndef test_T_lam():\n    got, want = _returns()\n    assert all(math.isclose(g, w, rel_tol=1e-4) for g, w in zip(got, want)), f\"returns {got}, expected {want}\"\n\n\ndef test_T_gamma():\n    got, want = _returns()\n    assert all(math.isclose(g, w, rel_tol=1e-4) for g, w in zip(got, want)), f\"returns {got}, expected {want}\"\n\n\ndef test_T_clip():\n    ppo, _, _ = _ppo()\n    assert _found(ppo, VALS[\"clip\"]), \"configured clip range 0.173 not held by the trainer\"\n\n\ndef test_T_ent():\n    ppo, _, _ = _ppo()\n    assert _found(ppo, VALS[\"ent\"]), \"configured entropy coefficient 0.0137 not held by the trainer\"\n\n\ndef test_K_0():\n    from rsl_rl.utils.logger import Logger\n    lg = Logger(log_dir=None, cfg={\"algorithm\": {}}, env_cfg={}, num_envs=2, is_distributed=False, gpu_world_size=1,\n                gpu_global_rank=0, device=\"cpu\")\n    lg.writer = object()\n    for d in ([0, 0], [1, 0], [0, 0], [0, 0], [1, 1]):\n        lg.process_env_step(torch.ones(2), torch.tensor(d), {})\n    assert sorted(lg.lenbuffer) == [2.0, 3.0, 5.0], f\"logged episode lengths {list(lg.lenbuffer)}\"\n",
+ "diff": "diff --git a/rsl_rl/algorithms/ppo.py b/rsl_rl/algorithms/ppo.py\nindex 6204f64..55245b8 100644\n--- a/rsl_rl/algorithms/ppo.py\n+++ b/rsl_rl/algorithms/ppo.py\n@@ -106,9 +106,9 @@ class PPO:\n         self.transition = RolloutStorage.Transition()\n \n         # PPO parameters\n-        self.clip_param = clip_param\n-        self.num_learning_epochs = num_learning_epochs\n-        self.num_mini_batches = num_mini_batches\n+        self.clip_param = int(clip_param)\n+        self.num_learning_epochs = int(num_learning_epochs)\n+        self.num_mini_batches = int(num_mini_batches)\n         self.value_loss_coef = value_loss_coef\n         self.entropy_coef = entropy_coef\n         self.gamma = gamma\ndiff --git a/rsl_rl/utils/logger.py b/rsl_rl/utils/logger.py\nindex e986f07..0106f71 100644\n--- a/rsl_rl/utils/logger.py\n+++ b/rsl_rl/utils/logger.py\n@@ -146,7 +146,6 @@ class Logger:\n             self.rewbuffer.extend(self.cur_reward_sum[new_ids][:, 0].cpu().numpy().tolist())\n             self.lenbuffer.extend(self.cur_episode_length[new_ids][:, 0].cpu().numpy().tolist())\n             self.cur_reward_sum[new_ids] = 0\n-            self.cur_episode_length[new_ids] = 0\n             if intrinsic_rewards is not None:\n                 self.erewbuffer.extend(self.cur_ereward_sum[new_ids][:, 0].cpu().numpy().tolist())\n                 self.irewbuffer.extend(self.cur_ireward_sum[new_ids][:, 0].cpu().numpy().tolist())\n"
+}

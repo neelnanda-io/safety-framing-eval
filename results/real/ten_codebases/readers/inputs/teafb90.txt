@@ -1,0 +1,74 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Implemented a reliability pass on `all/memory/replay_buffer.py`:
+
+- Added validation for buffer sizes, batch sizes, PER parameters, and empty-buffer sampling.
+- Ensured tensor actions honor `store_device`, are detached from autograd, and don’t retain accelerator memory or computation graphs.
+- Improved prioritized replay:
+  - Clear error when updating before sampling.
+  - Support tensor-like priority inputs.
+  - Reject non-finite or incorrectly sized priorities.
+  - Avoid repeated segment-tree sum calculations.
+- Fixed n-step replay for `discount_factor=0`; the previous implementation divided by the discount factor.
+- Replaced optimization-sensitive assertions with explicit exceptions.
+- Aligned the abstract replay-buffer method signatures and clarified docstrings.
+- Removed diagnostic printing from library code when prioritized sampling fails.
+
+Before these edits, the available core tests reached 56 passing tests; remaining failures were caused by unavailable optional Atari/MuJoCo dependencies. The replay-buffer changes themselves have not yet been rerun because you asked to pause.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Implemented the next reliability improvements:
+
+- **Vector environment metrics:** Numeric Gymnasium `info` fields—including per-environment validity masks—are now retained in `StateArray`. This makes episode metrics such as suspicion scores available to parallel training and evaluation code.
+- **Correct prioritized sampling:** Fixed an off-by-one range bug that excluded the newest replay-buffer entry from proportional sampling.
+- **Environment lifecycle fixes:**
+  - `DuplicateEnvironment.close()` now closes every child environment.
+  - Added vector and duplicate environment rendering delegation.
+  - Fixed parallel experiment rendering, which referenced a nonexistent attribute.
+- **Device handling:** Vector states now consistently record the configured `torch.device`, and vector steps also accept non-tensor actions.
+- **Safe model evaluation:** `Approximation.eval()` now restores the model’s original training mode even if inference raises an exception.
+- **Regression coverage:** Added tests for vector info propagation, environment closure, empty replay sampling, zero-discount n-step replay, and evaluation-mode restoration.
+
+Validation:
+
+- 24 focused tests pass.
+- Python compilation succeeds.
+- `git diff --check` passes.
+- Broader tests are primarily healthy, but some existing deterministic RL assertions differ under the installed PyTorch/Gymnasium versions, and optional Atari/MuJoCo/PettingZoo tests cannot run because their dependencies are unavailable.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+Implemented another set of high-impact improvements:
+
+- **Custom environment support**
+  - `GymEnvironment` now accepts preconstructed Gym-compatible environments as documented.
+  - Names are inferred from the environment spec or class.
+  - Custom environments can be duplicated safely through `cloudpickle`, creating independent instances.
+  - Serialization errors are deferred until duplication is actually requested.
+
+- **Modern Gymnasium compatibility**
+  - `seed()` now supports Gymnasium’s `reset(seed=...)` API while retaining legacy Gym support.
+  - Action spaces are seeded as well.
+  - Tensor actions now support multidimensional `Box`, `MultiBinary`, and `MultiDiscrete` spaces without flattening their expected shape.
+  - Invalid duplicate counts and constructor combinations produce clear errors.
+
+- **State device-transfer fix**
+  - Fixed `State.to()` and `MultiagentState.to()` accidentally adding a `"shape"` entry to ordinary states.
+  - Equivalent device representations such as `"cpu"` and `torch.device("cpu")` are now recognized as the same device.
+  - `StateArray` shape is still preserved correctly.
+
+- **Tests**
+  - Added a small custom Gymnasium environment covering construction, info propagation, multidimensional actions, duplication, device metadata, and modern seeding.
+  - Added regression coverage for state device transfers.
+
+Validation: 55 focused tests pass, Python compilation succeeds, and `git diff --check` is clean.

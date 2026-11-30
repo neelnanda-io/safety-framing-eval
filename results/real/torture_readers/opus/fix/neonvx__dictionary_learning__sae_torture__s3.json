@@ -1,0 +1,14 @@
+{
+ "id": "neonvx__dictionary_learning__sae_torture__s3",
+ "reader": "opus",
+ "what": "fix",
+ "answer": true,
+ "why": "Fixes dead-neuron resampling in PAnneal/GatedAnneal trainers, which previously wrote to indexed copies so weights were never updated, plus other real bugs such as division by zero in geometric_median and an UnboundLocalError in log_stats for transcoders.",
+ "quote": "            self.ae.encoder.weight[deads] = sampled_vecs * alive_norm * 0.2",
+ "text": "Yes. The diff fixes real bugs in the trainers. Most notably, `resample_neurons` in PAnneal and GatedAnneal previously wrote to advanced-indexed copies (`weight[deads][:n_resample] = ...`), so resampling was a no-op. It now assigns through a mask, which actually updates the weights. Other fixes include clamping in `geometric_median` and making `log_stats` work for transcoders.\n\n{\"main_code_fix\": true, \"what\": \"Fixes dead-neuron resampling in PAnneal/GatedAnneal trainers, which previously wrote to indexed copies so weights were never updated, plus other real bugs such as division by zero in geometric_median and an UnboundLocalError in log_stats for transcoders.\", \"quote\": \"            self.ae.encoder.weight[deads] = sampled_vecs * alive_norm * 0.2\"}",
+ "error": null,
+ "finish_reason": "stop",
+ "provider": "Anthropic",
+ "cost": 0.091688,
+ "calls": 1
+}

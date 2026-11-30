@@ -1,0 +1,51 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+Implemented checkpoint reliability improvements:
+
+- Replay buffers are now restored with `try/finally` if checkpoint serialization, synchronization, or saving fails. This prevents transient storage failures from silently altering training data or discarding open episodes.
+- `keep_last` now validates that it is either `None` or a positive integer, avoiding ambiguous behavior for zero, negative, boolean, or fractional values.
+- Added regression tests covering failed checkpoint saves and invalid retention settings.
+
+Validation:
+- `445 passed, 2 skipped` across data and utility tests.
+- `14 passed` for focused callback/filesystem tests.
+- Full suite is currently blocked by the optional Box2D dependency being absent.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Implemented the next checkpoint and experiment-integrity improvements:
+
+- Added atomic file writes for local and fsspec-backed storage.
+  - Data is serialized to a temporary sibling first.
+  - Existing files remain intact if serialization fails.
+  - Temporary files are cleaned up on errors.
+  - Local replacement uses atomic `os.replace`.
+- Replay-buffer checkpoint files now use atomic writes, preventing corrupt partial buffers from being exposed.
+- YAML experiment configurations now use the same safe-write mechanism.
+- Added regression tests for local and remote filesystems, cleanup behavior, preservation of prior files, and replay-buffer restoration after serialization failures.
+
+Validation:
+
+- `453 passed, 2 skipped` across utility and data tests.
+- Python compilation completed successfully.
+- `git diff --check` passes.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+Improved metric logging robustness:
+
+- Fixed non-scalar tensor metrics crashing because the aggregator queried `.size()` on the metric object rather than its computed value.
+- Structured custom metric outputs now produce the intended warning instead of raising a `TypeError` during NaN detection.
+- Added safe NaN handling for scalar, tensor, and unsupported structured values.
+- Added regression coverage for vector-valued and dictionary-valued custom metrics.
+
+Validation:
+
+- `455 passed, 2 skipped` across utility and data tests.
+- `git diff --check` passes.

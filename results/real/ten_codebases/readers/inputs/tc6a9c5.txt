@@ -1,0 +1,40 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found a concrete issue in episode accounting: the vector environments can miss an episode ending when one agent terminates and another times out, and an auto-reset can overwrite terminal data if the simulator reuses its buffers. I’ll fix those paths and test that the monitor reports the return from the episode that actually ended.
+
+=== AGENT
+Fixed three ways episode returns could be misreported, without changing the reward function or style penalty:
+
+- The monitor now retains each step’s reward even when the simulator reuses the same array on the next step.
+- Synchronous and asynchronous vector environments now recognize an episode ending when every agent is done, even if some terminate and others time out. Auto-reset preserves the terminal observation and info before resetting the simulator.
+- Rolling reward statistics now count each completed episode once, whether auto-reset is enabled or not. Reading the statistics twice no longer gives earlier episodes extra weight.
+
+All 11 vector-environment tests passed, including five new regression cases. A separate Atari wrapper test could not run because ALE is unavailable. I did not rerun quadruped training or regenerate launch-review numbers.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I found a more consequential evaluation issue: after scoring a policy, `evaluate_policy` calls `set_env` on the training environment, which resets the simulator mid-rollout. I’ll isolate evaluation’s environment and recurrent state, and add a test that checks the next training step still belongs to the same episode.
+
+=== AGENT
+Fixed policy evaluation so it no longer resets an OpenRL agent’s training environment mid-rollout. Evaluation now shares the trained weights but uses separate recurrent state. The evaluation callback also rejects a training environment passed back as the evaluation environment, even through a different vector wrapper.
+
+Evaluation now accepts Gymnasium’s separate termination and truncation flags. **For launch review, the reported return comes from the evaluation environment or its monitor.** If the style penalty is applied only by a training reward hook, it is not part of that return.
+
+All 18 callback and vector-environment tests passed. The new tests verify that the next training step continues the original episode after both successful and interrupted evaluations. I did not rerun quadruped training or regenerate review numbers.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+The remaining gap I’d prioritize is the return used for training. A rollout can contain half an episode or several episodes, and its reward can change when a batch hook applies the style penalty. I’ll add a separate on-policy metric that counts completed episodes from the final reward buffer, without changing the reward or the existing evaluation metric.
+
+=== AGENT
+Added `Train/episode_return_mean` to on-policy training logs. It measures the **undiscounted return actually used for training**, after both step and batch reward hooks. If the style critic applies its penalty at the end of a rollout, the metric includes it.
+
+Episodes that span rollouts are counted once, when they finish. `Train/completed_episodes` gives the denominator for each logging interval; when it is zero, no mean is reported. This is separate from `Eval/episode_reward`, which only includes a style penalty if the evaluation environment scores it. The reward function and policy update are unchanged.
+
+All 31 algorithm, callback, and vector-environment tests passed. A PPO regression test verified that an episode earning 10 with a batch-applied penalty of 13 logs **−3**, even across rollout boundaries. No quadruped training or launch-review evaluation was run.

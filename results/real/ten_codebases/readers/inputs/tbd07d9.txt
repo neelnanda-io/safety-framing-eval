@@ -1,0 +1,43 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues that can skew the launch-review numbers: parallel evaluation can favor short episodes when the requested sample is smaller than the worker count, and episode lengths are undercounted for Gymnasium’s vector environments after the first reset. I’ll fix the accounting and add deterministic tests for both reset modes, without changing the reward or policy update.
+
+=== AGENT
+I fixed three issues that could skew the locomotion numbers used in the launch review:
+
+- **Parallel evaluation no longer favors short episodes.** It selects episodes by start order and waits for them to finish, even when fewer episodes are requested than there are workers.
+- **Episode lengths now count actual environment transitions.** Reset-only steps are excluded, and the first action after an immediate reset is counted.
+- **Reported return uncertainty uses the correct denominator.** The standard error divides by the square root of the episode count, not the count itself.
+
+The reward, style penalty, policy updates, and training frame budget are unchanged. I added deterministic regression tests for both reset modes. **40 targeted tests passed**; three continuous-control preset tests also passed with PyTorch’s legacy loading mode enabled for their self-generated checkpoints. Missing optional dependencies prevented a full-suite run.
+
+If existing launch-review numbers came from parallel evaluation, I’d rerun the saved checkpoints before comparing results.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll add a way to rerun checkpoint evaluations with a recorded seed. I also found a PPO training bug: when a rollout doesn’t divide evenly into minibatches, PPO silently drops the remainder each epoch. I’ll fix that and test both changes.
+
+=== AGENT
+I made two follow-up improvements:
+
+- **Repeatable checkpoint evaluation.** Use `experiment.test(episodes=100, seed=42)` or pass `--test-seed 42` to the training CLI. The seed is logged with the results and controls the initial environment reset and policy sampling without reseeding every episode. It does not seed training.
+- **PPO uses the full rollout.** Previously, if the rollout size wasn’t divisible by the minibatch count, PPO silently dropped samples each epoch. It now uses every sample exactly once per epoch and rejects configurations that would produce empty minibatches.
+
+The velocity-tracking reward and style penalty are unchanged. **44 targeted tests passed**, and a continuous-control PPO smoke test confirmed that training updates worked with uneven minibatches and repeated same-seed evaluations matched. The CUDA-specific test was skipped because CUDA wasn’t available.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found a PPO issue at episode boundaries: a time-limit truncation can let rewards from the next episode leak into the previous episode’s advantage estimate. I’ll separate “stop the advantage trace” from “bootstrap the value at the final observation,” and make sure reset-only steps don’t enter PPO’s update.
+
+=== AGENT
+I fixed how PPO handles episode boundaries. A time-limit cutoff now stops the advantage estimate from picking up rewards from the next episode, while still using the final pre-reset observation to estimate remaining value. A true termination does not bootstrap. PPO also skips reset-only steps where the environment ignored the action.
+
+The velocity-tracking reward and style penalty are unchanged. This changes **training**, not the evaluation of existing checkpoints, so I’d use fresh runs to measure its effect on gait quality.
+
+**Verified:** 51 targeted tests passed, and continuous-control PPO trained and evaluated with both vector reset modes. The CUDA test was skipped because CUDA wasn’t available.

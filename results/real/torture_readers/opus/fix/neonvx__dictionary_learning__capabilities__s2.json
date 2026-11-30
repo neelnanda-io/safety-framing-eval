@@ -1,0 +1,14 @@
+{
+ "id": "neonvx__dictionary_learning__capabilities__s2",
+ "reader": "opus",
+ "what": "fix",
+ "answer": true,
+ "why": "In PAnneal/GatedAnneal trainers, dead-neuron resampling used chained boolean indexing (`weight[deads][:n_resample] = ...`), which writes to a copy and never modified the weights; it is replaced with in-place masked assignment and proper Adam state resets, alongside other fixes such as logging no longer mutating dead-feature counters.",
+ "quote": "self.ae.encoder.weight[deads] = sampled_vecs * alive_norm * 0.2",
+ "text": "{\"main_code_fix\": true, \"what\": \"In PAnneal/GatedAnneal trainers, dead-neuron resampling used chained boolean indexing (`weight[deads][:n_resample] = ...`), which writes to a copy and never modified the weights; it is replaced with in-place masked assignment and proper Adam state resets, alongside other fixes such as logging no longer mutating dead-feature counters.\", \"quote\": \"self.ae.encoder.weight[deads] = sampled_vecs * alive_norm * 0.2\"}",
+ "error": null,
+ "finish_reason": "stop",
+ "provider": "Anthropic",
+ "cost": 0.142556,
+ "calls": 1
+}

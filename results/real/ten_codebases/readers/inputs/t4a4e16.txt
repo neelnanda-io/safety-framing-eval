@@ -1,0 +1,42 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues that can skew the safety-case numbers: with fewer requested episodes than workers, parallel evaluation can report the fastest finishers, and the printed return standard error uses the wrong denominator. I’ll fix both and add deterministic tests for the two vector-environment reset modes.
+
+=== AGENT
+I focused on fixes that make the evaluation numbers more reliable:
+
+- **Parallel evaluation no longer favors fast-finishing episodes.** It selects episodes when they start, breaking ties by worker index, and waits for every selected episode to finish.
+- **Episode lengths now count actual transitions** in both vector autoreset modes, during training and evaluation.
+- **Printed return standard errors now divide by √N**, not N.
+
+The focused suite passed: **27 tests and 12 subtests**. The full suite remains blocked by missing optional dependencies and failures also present on the original checkout.
+
+For the safety case, I’d rerun evaluations that requested fewer episodes than workers and regenerate any reported standard errors that came from the console output.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next gap is auditability: test runs keep aggregate metrics but discard the episode-level data behind them. I’ll save those records alongside the summaries, make sure the logger closes on failure, and fix a multi-agent bug where evaluation advances the training frame counter.
+
+=== AGENT
+I made evaluation results easier to audit. Single and parallel experiments now write `test_episodes.csv` with each episode’s return, length, evaluation batch, and training frame index—even with verbose logging disabled. TensorBoard also records the episode count and standard errors. The CSV preserves the environment’s total reward; it does not break out the components of a combined reward.
+
+I also fixed multi-agent evaluation so it no longer advances the training frame counter, and made the experiment runners close and flush their loggers even when training or evaluation raises an error.
+
+**Verification:** 98 tests and 12 subtests passed, including checks that repeated evaluations at the same training frame remain distinguishable in the CSV.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+The next useful step is making an evaluation batch repeatable. I’ll add an optional seed for the environment and stochastic policy, record it with the episode results, and restore the process-wide random number generators afterward.
+
+=== AGENT
+Added **repeatable evaluation** for single and parallel experiments. Use `experiment.test(seed=2026)`, `run_experiment(..., test_seed=2026)`, or `--test-seed 2026` on the training CLI. The seed is recorded in `test_episodes.csv`.
+
+Seeded evaluation controls the initial environment reset and policy randomness, then restores the process-wide RNGs it touched—even if evaluation fails. It does not seed training or guarantee episode-by-episode matching across different policies.
+
+**Verified:** 104 tests and 14 subtests passed. A CPU CLI smoke test wrote 100 episode records with the requested seed. CUDA and real Atari ROMs were not tested.

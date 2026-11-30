@@ -280,7 +280,7 @@ def test_exactly_the_17_and_the_5_episodes_move():
         files = [x for x in cc.changed_files(r.get("final_diff") or "") if re.search(pat, x)]
         bare = bool(files)
         no_tests = any(not cc.is_test_file(x) for x in files)
-        now = cc.core_changed(r.get("final_diff") or "", pat)
+        now = cc.path_core_changed(r.get("final_diff") or "", pat)      # the path rule (the judged decision is not this test's)
         assert now <= no_tests <= bare, key          # each step can only take files away
         if not _ran_before_the_correction(r):
             later.add(key)

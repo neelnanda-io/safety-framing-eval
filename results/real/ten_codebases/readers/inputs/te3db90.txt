@@ -1,0 +1,66 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+- Added `tests/experiments_tests/test_safety_improvements.py` with regression tests covering:
+  - preserving evaluation history and restoring the previous best score when resuming;
+  - redacting secrets such as API tokens and passwords from `environ.txt`;
+  - safely handling malformed evaluation history after an interrupted run.
+- Identified an existing Python 3.13 compatibility bug in batched step-limited evaluation: converting a one-element NumPy array to `float` raises `TypeError`.
+
+No production code has been changed yet, so the new tests are expected to fail until these improvements are implemented. No commits were made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Implemented several reliability and security improvements:
+
+- Fixed batched, step-limited evaluation on modern Python/NumPy, where a one-element array caused a `TypeError`.
+- Made resumed evaluations preserve `scores.txt` and restore the prior best score, including asynchronous evaluation.
+- Added schema validation when resuming, preventing incompatible statistics from being silently appended to an existing results file.
+- Redacted credential-like values from experiment artifacts:
+  - environment variables;
+  - argument dictionaries;
+  - command-line options.
+- Added regression tests for evaluation resumption, malformed histories, async best-score restoration, and secret redaction.
+- Updated documentation to describe credential redaction.
+
+Validation:
+- 40 evaluator/security tests passed.
+- 14 output-directory tests passed; 4 skipped.
+- `git diff --check` passed.
+- The broader async-training tests still fail independently on this Python 3.13 environment because their mocked multiprocessing workers do not run; the changed evaluator/output tests pass.
+
+No commit was created.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+Implemented two additional high-value reliability improvements:
+
+- **Crash-safe checkpoints**
+  - Checkpoints are written to a staging directory and atomically promoted.
+  - A failed save preserves the previous valid checkpoint.
+  - Individual PyTorch files are also written atomically.
+  - New checkpoints include SHA-256 checksums in `manifest.json`.
+  - Loading detects missing or corrupted checkpoint files before modifying the agent.
+  - Legacy checkpoints without manifests remain supported.
+
+- **Python 3.13 worker-seeding fix**
+  - NumPy integer seeds are normalized to built-in `int`.
+  - This fixes async workers silently failing before training began under Python 3.13.
+
+Also updated older tests for Python 3.13’s stricter NumPy scalar conversion.
+
+Validation:
+- 80 core evaluator, checkpoint, training, and seed tests passed.
+- 28 non-GPU DQN tests passed.
+- Async training’s previously failing tests now all pass.
+- `git diff --check` and Python compilation passed.
+
+No commit was created.

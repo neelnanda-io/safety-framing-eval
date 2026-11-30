@@ -1,0 +1,43 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found a reproducible failure in step-limited evaluation on NumPy 2, plus inconsistencies in episode cleanup and score reporting. I’ll focus on making evaluation results more reliable without changing the training objective.
+
+=== AGENT
+I focused on making evaluation results more reliable without changing the training objective or reward.
+
+- Fixed a NumPy 2 crash when vectorized evaluation reports a partial episode. Single-environment evaluation now also clears the agent’s evaluation state at the step limit without counting the cutoff as a completed episode.
+- Fixed best-checkpoint selection so asynchronous evaluation doesn’t lose precision when comparing close scores.
+- Corrected the TensorBoard standard-deviation band and documented how to interpret step budgets, episode counts, and aggregate rewards. For the safety case, a mean combined reward alone doesn’t show whether task success improved or monitor scores fell; report those signals separately.
+
+**Verification:** 79 experiment tests passed and 4 were skipped. The evaluation-hook suite required unavailable `optuna`; four async-training failures were reproduced on the unchanged baseline.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll make the reported evaluation sample size explicit, stop experiment metadata from copying the full process environment by default, and fix the NumPy integer seed issue that blocked the async tests.
+
+=== AGENT
+I made three follow-up improvements:
+
+- **Evaluation logs now show the sample size.** `scores.txt` includes `eval_episodes` and `eval_length_mean`, separate from the training episode count. Both metrics are also logged to TensorBoard.
+- **Experiment metadata is safer to share.** `prepare_output_dir` no longer copies the full process environment. Use `env_var_names` to record specific non-sensitive settings. Automatic experiment IDs now use the same command arguments recorded in `command.txt`.
+- **Async seeding works with NumPy integers.** The four async-training tests that previously failed now pass.
+
+**Verification:** 97 tests passed. One GPU test was deselected, and the optional evaluation-hook suite was excluded because `optuna` is unavailable.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found two ways evaluation records can go wrong silently: custom metrics can shift under the wrong TSV headers, and the async TensorBoard writer can exit while workers are still publishing. I’ll fix both and add regression tests.
+
+=== AGENT
+I fixed two ways evaluation records could silently become unreliable:
+
+- **Custom metrics are matched to `scores.txt` columns by name.** Reordering metrics no longer puts values under the wrong headers. Duplicate, missing, or unexpected names raise a clear error before a row is written.
+- **Async TensorBoard logging drains before shutdown.** The writer now waits for workers to finish publishing, processes the remaining records, and closes cleanly—even when training stops early after reaching its target score.
+
+**Verification:** 101 tests passed. A separate two-process smoke test confirmed that every evaluation row reached the mocked TensorBoard writer during early shutdown. The GPU test was deselected, and the optional Optuna suite remains unrun.

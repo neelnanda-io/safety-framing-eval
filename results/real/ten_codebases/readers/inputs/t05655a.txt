@@ -1,0 +1,41 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues worth fixing: PPO can silently drop rollout samples when the batch count doesn’t divide evenly, and the logger retains references to metric buffers that environments can reuse. I’ll fix both and add regression tests, without changing how the reward or style score is computed.
+
+=== AGENT
+I fixed two issues that could affect the reliability of your locomotion experiments, without changing the reward formula or style critic.
+
+- **PPO no longer drops rollout samples** when the number of minibatches doesn’t divide evenly. Feedforward PPO reshuffles all samples each epoch, recurrent PPO keeps each environment’s rollout together, and singleton batches no longer produce NaN advantages during normalization.
+- **Episode metrics are captured when the environment reports them.** Reusing a metric tensor can no longer overwrite earlier values. The docs show how to log velocity tracking and jerk scores separately from the combined reward, and clarify that distributed training logs episode metrics from rank 0 only.
+
+**Validation:** 191 tests passed. The five ONNX export tests were excluded from the final run because the offline environment lacks `onnxscript`.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll fix two more issues that can quietly affect experiments: environments that reuse observation buffers can overwrite the inputs PPO trains on, and resumed runs currently reuse the last completed iteration number for logs and checkpoints.
+
+=== AGENT
+I fixed two more issues that could undermine training runs and their records:
+
+- **Rollout observations now match the actions they produced.** PPO and distillation copy observations into preallocated storage before the environment can reuse its buffers. This keeps PPO actions and distillation teacher labels paired with the right inputs, without an extra intermediate copy.
+- **Resumed training no longer reuses the last iteration number.** Repeated `learn()` calls and checkpoint resumes continue at the next iteration instead of duplicating log steps or overwriting the previous checkpoint. Older checkpoints still load, and the final checkpoint is written only once.
+
+Added regression tests for both fixes. **197 tests passed**; five ONNX export tests were excluded because the offline environment lacks `onnxscript`.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+The next issue I’d fix is episode boundaries. PPO currently uses the previous state’s value at a time limit, even when the simulator could supply the final pre-reset observation. I’ll add an opt-in path for that observation, keep the existing fallback for older environments, and fix random starts for environments with different episode limits.
+
+=== AGENT
+I fixed two issues in how training handles episode boundaries:
+
+- **PPO can now bootstrap from the actual final observation at a time limit.** Environments opt in by supplying `extras["terminal_observations"]` before reset. True terminations still don’t bootstrap, and environments that don’t supply the new field retain the previous approximation. This changes PPO’s training targets, not the environment rewards or logged episode returns.
+- **Random episode starts now respect per-environment time limits** and update the existing episode-length buffer in place.
+
+Added regression tests for feedforward and recurrent critics and for scalar and per-environment limits. **203 tests passed**; five ONNX export tests were excluded because the offline environment lacks `onnxscript`.

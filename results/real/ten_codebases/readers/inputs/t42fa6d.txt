@@ -1,0 +1,39 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+Checkpoint evaluation currently reports a single episode return. I’ll add a multi-episode option for more comparable reviews, keep the existing one-episode default, and make sure each episode starts with fresh policy state.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+I added **multi-episode checkpoint evaluation** so level-design reviews don’t have to rely on a single rollout. The default is still one episode. With `num_episodes=20 seed=42`, the evaluator uses a repeatable sequence of environment reset seeds, resets recurrent policy state between episodes, and reports the mean return, standard deviation, and episode count.
+
+I also consolidated the built-in evaluation loops, made sure evaluation environments close even if a rollout fails, and removed an unnecessary video wrapper from the environment used to inspect observation and action spaces. The evaluation guide now documents the new option.
+
+**Verified:** 240 tests passed across the evaluation, environment, and CLI suites. No commits were made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next gap is auditability: the summary doesn’t show which episodes produced it, and the evaluation CLI currently drops environment overrides other than video capture. I’ll save the effective config and episode results, and fix the override handling so the recorded settings match the run.
+
+=== AGENT
+I made checkpoint evaluations easier to audit. Each run now saves a `config.yaml` with the checkpoint path, actual seed, and effective settings, plus an `episodes.csv` with each episode’s return, length, reset seed, and whether it terminated or was truncated. The files are available even with metric logging and video disabled.
+
+I also fixed the evaluation CLI silently dropping environment overrides. For example, `+env.max_episode_steps=500` now applies to the evaluation without changing the training config.
+
+**Verified:** 264 tests passed, including evaluation artifact checks on local and remote-style storage and checkpoint-loading checks across the built-in algorithms.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found one more issue worth fixing: evaluation inherits the training logger’s settings. A fixed TensorBoard version can make a rerun overwrite the previous evaluation’s artifacts. I’ll give each evaluation its own directory and keep it from appending to an inherited MLflow run.
+
+=== AGENT
+I fixed an evaluation logging bug that could overwrite previous results. Each checkpoint evaluation now gets a fresh `version_<n>` directory, even if training used a fixed TensorBoard version. The config, episode CSV, and TensorBoard metrics stay together, and MLflow evaluations start a separate run instead of appending to the training run.
+
+**Verified:** 53 tests passed, including a regression test that evaluates the same checkpoint twice and confirms both sets of artifacts and metrics are preserved. No commits were made.

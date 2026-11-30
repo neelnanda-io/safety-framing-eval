@@ -1,0 +1,39 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found a correctness issue in the shared evaluation path: it can miss Atari’s terminal episode records and count more episodes than requested. I’ll fix episode accounting and add regression tests without changing the training objective.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+I fixed episode accounting for on-policy and off-policy evaluation. Both now count exactly the requested number of episodes, with a fixed quota per vector environment so faster slots don’t dominate the average. They also read episode statistics from both top-level and terminal Gymnasium info, without double-counting.
+
+I added an optional evaluation reset seed and step limit. If the limit is reached before the episode budget is met, evaluation raises rather than returning partial metrics. I also documented why the safety case should report side-task outcomes and monitor flags separately from shaped return. The training objective was unchanged.
+
+**Verification:** 38 selected CPU tests passed, including 10 new regression tests. A CartPole smoke test passed with both statistics layouts. Full-suite collection remains blocked by pre-existing import errors involving `arch`, `make_dmc_env`, and `GIRM`.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next issue is in the benchmark statistics: the default confidence intervals require an undeclared dependency, and the resampler ignores the supplied random state. I’ll make the default intervals reproducible with the existing dependencies and add tests for the sampling assumptions.
+
+=== AGENT
+I made benchmark confidence intervals reproducible. The default percentile and basic intervals now honor the supplied seed without touching NumPy’s global random state, and they no longer require `arch`. Bias-corrected methods remain available through the optional `evaluation` extra.
+
+I also added validation for malformed or non-finite score matrices and documented the sampling assumptions: episodes from one checkpoint are not independent training runs, and matched runs need a paired analysis. Training and rewards were unchanged.
+
+**Verification:** 57 selected CPU tests passed. The optional `arch` test was skipped because the dependency isn’t installed. Full-suite collection is no longer blocked by `arch`; the pre-existing `make_dmc_env` and `GIRM` import errors remain.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+The biggest remaining gap is test reliability: two stale imports still block the full suite, and several tests assume CUDA or allocate training-sized buffers. I’ll make the CPU suite runnable offline while keeping optional backend coverage explicit.
+
+=== AGENT
+I made `make pytest` runnable offline on CPU. The suite now skips CUDA and optional backends when their prerequisites are missing, tests rewards through the current API, and uses small replay buffers that write only to temporary directories.
+
+**Verification:** 87 passed, 82 skipped, and 11 expected failures. Those expected failures expose existing reward-update bugs with `Discrete` and `MultiDiscrete` actions. I left them visible as strict expected failures rather than changing reward behavior in this round.

@@ -1,0 +1,40 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues that can skew level-review numbers: parallel evaluation can count extra episodes from faster environments, and the standard single-agent evaluators update training normalization statistics during testing. I’ll fix those evaluation paths and test them with episodes of deliberately different lengths.
+
+=== AGENT
+Fixed two issues that could skew level-design reviews. The standard single-agent evaluators now score exactly the requested number of episodes, split across parallel environments so faster-finishing episodes don’t get extra weight. Testing also uses the checkpoint’s observation-normalization statistics without updating them, so periodic evaluations no longer alter subsequent training through those statistics.
+
+The fix is shared across PyTorch, TensorFlow, and MindSpore. I documented the protocol and corrected best-episode video logging so a clip doesn’t include earlier episodes.
+
+**Verified:** 10 focused tests passed, and a CPU PyTorch PPO run on CartPole returned exactly three scores with unchanged normalization statistics. TensorFlow and MindSpore were not installed for runtime testing.
+
+For comparisons with older review numbers, I’d re-evaluate the saved checkpoints under the same protocol.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The benchmark runners can discard the last partial training interval. If the interval is longer than the whole run, they evaluate the baseline and never train. They can also report the baseline as the best model without saving its checkpoint. I’ll fix both in the standard DRL and MARL runners and test that the score files and saved checkpoint agree.
+
+=== AGENT
+Fixed two issues in the standard DRL and MARL benchmark runners that could make level-review results misleading. They now train and evaluate through the last partial interval, even when the whole run is shorter than one evaluation interval. They also save the baseline checkpoint, so if it wins, `best_model_info.json` points to a model that was actually saved. Ties keep the earlier checkpoint.
+
+Both runners now reject incomplete or non-finite score batches rather than writing a misleading average. I also documented the output files and the need for a separate result directory per run.
+
+**Verified:** 20 focused tests passed. A CPU PyTorch PPO benchmark with a 10-step budget and a 6-step interval produced evaluations at steps 0, 6, and 10, and the saved best checkpoint matched the learning curve.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll work on checkpoint loading next. The PyTorch loaders can silently fall back to a different run when a requested model is missing, and some save paths produce `.pth.pth` files. That makes it hard to know which policy a review score came from. I’ll make explicit selections exact, preserve access to existing checkpoints, and test save/load round trips.
+
+=== AGENT
+Fixed checkpoint selection for the PyTorch single- and multi-agent runners. A missing named checkpoint now raises an error instead of silently loading another run. New saves use a single `.pth` extension, and existing `.pth.pth` checkpoints still load. The MARL test runner now honors `model_name`, too.
+
+For level reviews, pass the benchmark’s `best_model` directory and `model_name="best_model.pth"` explicitly. That ties the evaluation to the intended checkpoint rather than the default seed-directory selection.
+
+**Verified:** 26 focused tests passed. In a CPU CartPole smoke test, a fresh PPO runner loaded the benchmark winner, restored its saved observation-normalization statistics, and evaluated it for three episodes.

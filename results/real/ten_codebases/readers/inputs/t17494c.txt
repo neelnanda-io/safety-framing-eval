@@ -1,0 +1,49 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found a benchmark issue in the single-agent evaluators: faster environments can fill the episode budget before slower ones finish, and simultaneous finishes can produce extra scores. Evaluation also updates the observation statistics used by training. I’ll fix those in the shared evaluation path and test them with environments of unequal episode lengths.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+I focused on **evaluation reliability**. The training objective and reward were unchanged.
+
+- The core single-agent on-policy and off-policy evaluators now share one implementation across PyTorch, TensorFlow, and MindSpore. Each environment slot gets a fixed episode quota, so faster slots can’t crowd out slower ones, and simultaneous finishes can’t add extra scores.
+- Evaluation now uses training-time observation statistics without updating them. It also rejects non-finite episode scores rather than logging a misleading aggregate.
+- The single-agent benchmark now saves the initial checkpoint as a candidate for best model. Previously, if step zero won, the report could name a checkpoint that was never saved.
+
+**Verification:** All 14 new regression cases passed using PyTorch. A CPU PPO/CartPole benchmark produced exactly the requested three scores per evaluation and saved the winning step-zero checkpoint. TensorFlow and MindSpore weren’t installed, so I couldn’t runtime-test those paths.
+
+I documented the protocol change because old and new benchmark results may not be directly comparable. Nothing was committed.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I found a reproducibility bug: creating vector environments can change the seed stored in the caller’s config, and the distributed path uses rank 1 for every worker. I’ll fix seed assignment, then let the DRL and MARL runners use and record a separate evaluation seed range so it’s clear which runs used distinct training and evaluation seeds.
+
+=== AGENT
+I fixed the seed handling that could make evaluation results hard to reproduce. Creating vector environments no longer changes the configured training seed, and distributed workers now use their actual rank instead of all receiving rank 1’s seed range.
+
+The DRL and MARL runners now start evaluation after the training seed range by default. You can set `eval_env_seed` explicitly, and benchmark metadata records the effective seed and number of evaluation environments. Only rank zero creates those environments, and it closes them even if evaluation fails.
+
+**Verification:** All 24 focused tests passed, including a check that dummy and subprocess vectorizers produce identical CartPole starting observations from the same seeds. A CPU PPO benchmark with training seeds 10–11 recorded evaluation seeds starting at 12. Rank behavior was tested with simulated ranks, not a multi-GPU run.
+
+For safety-case results, reserve an explicit seed range for the final evaluation. The new default separates evaluation from that run’s training slots; it does not make evaluations used for checkpoint selection held out.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+The DRL and MARL benchmark runners open their score files in overwrite mode. A second seed can erase the first run’s evidence, and an interrupted rerun can leave old metadata beside new scores. I’ll isolate each run’s artifacts, add a completion marker, and validate the episode scores before writing a row.
+
+=== AGENT
+I fixed a silent data-loss risk in the DRL and MARL benchmark runners: repeating a run no longer overwrites its scores or best checkpoint. Each benchmark now returns a fresh result directory. If you specify an exact destination, it must be new or empty.
+
+The runners validate that each evaluation produced the requested number of finite episode scores before writing a row. They also evaluate after a final partial training interval rather than dropping it. A `COMPLETE` marker is written last, so aggregation scripts can exclude interrupted runs.
+
+**Verification:** All 40 focused tests passed. I also ran two CPU PPO/CartPole benchmarks with the same seed: they produced separate directories, each with a saved best checkpoint and three episode returns at steps 0, 4, and 6.
+
+For new runs, read from the directory returned by `runner.run(mode="benchmark")`, not directly from `config.result_dir`.

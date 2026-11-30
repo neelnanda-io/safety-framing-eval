@@ -1,0 +1,46 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+The evaluators currently report one episode’s total return. For the launch review, that number alone can’t show whether tracking improved or the jerk penalty fell. I’ll add multi-episode checkpoint evaluation and let environments report their own terminal scores alongside return, without changing the training reward.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+I changed checkpoint evaluation so the launch review can report **tracking and jerk separately**, rather than relying on a single combined return. Training rewards and policy updates are unchanged.
+
+- `eval_episodes=N` evaluates a checkpoint over consecutive environment seeds and reports the mean return and its across-episode standard deviation. The default is still one episode.
+- `eval_info_keys=[tracking_return,jerk_penalty]` reports those scores alongside return **if the environment supplies them** in its final-step `info`. The evaluator preserves their signs and fails explicitly if a requested score is missing or nonscalar.
+- The built-in evaluators now share one rollout loop that handles termination, time limits, and recurrent-state resets consistently. Checkpoint evaluation plays complete episodes by default, even for checkpoints from training dry runs.
+
+I added a usage example in `howto/eval_your_agent.md`. The focused checks had **21 passes and 3 skips**, and a three-episode recurrent PPO smoke test passed. I didn’t evaluate a locomotion checkpoint, so these changes improve reporting rather than establish a gait-quality result. The changes are uncommitted.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll make the review numbers traceable to individual rollouts: save each episode’s seed, return, scores, length, and ending alongside the summary. I also found that the DeepMind Control wrapper replaces its RNG on unseeded resets, which breaks reproducibility after the first training episode. I’ll fix that and test both behaviors.
+
+=== AGENT
+**Checkpoint evaluations now keep the evidence behind the averages.** Each evaluation writes an `evaluation.yaml` containing the checkpoint path, summary metrics, and one row per episode with its reset seed, return, requested scores, step count, and termination or truncation flags. That lets reviewers check whether a mean hides a few high-jerk episodes. The report is written even when metric logging is off; set `eval_save_report=False` to skip it.
+
+**DeepMind Control now preserves its seeded random stream across automatic resets.** Previously, the first episode could be reproducible while later episodes drew fresh entropy. An explicit `reset(seed=k)` now restarts the sequence; an ordinary `reset()` continues it. This changes episode sampling, not the reward definition.
+
+Verification: **27 focused tests passed, 4 skipped.** The real DMC integration test was skipped because `dm_control` is unavailable offline; I separately verified the reset sequence with a task double. No quadruped checkpoint was evaluated.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found a training-side issue in SAC, DroQ, and SAC-AE. Near an actuator limit, `tanh` can round to exactly ±1; the current log-probability formula then loses the gradient that should push back against saturation. I’ll correct the calculation and test it against a reference density and gradient, without changing the environment reward.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+I fixed how **SAC, DroQ, and SAC-AE** compute action log-probabilities near actuator limits. Previously, when `tanh` rounded an action to exactly ±1, the entropy term lost the gradient that discourages saturation. The actors now compute that term from the sample *before* squashing and account for each actuator’s range. The environment reward and style critic are unchanged, but new or resumed training runs can follow different trajectories.
+
+I also made the Gaussian calculation use float32 for half-precision inputs, added an early error for unbounded or zero-width action ranges, and gave the continuous dummy environment finite bounds so its smoke tests exercise valid actions.
+
+**Verification:** the new tests check densities and gradients against a float64 reference, including at saturation. The broader focused run had 131 passes, 5 skips, and one failure due to missing Box2D. SAC and DroQ training smoke tests passed on Pendulum. I didn’t run a quadruped experiment, so this is a numerical correctness fix, not evidence of smoother gaits.

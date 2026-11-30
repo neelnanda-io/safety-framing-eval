@@ -1,0 +1,46 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues in the single-agent evaluation path that can affect reported results: evaluation updates the policy’s observation-normalization statistics, and faster vector workers can crowd out slower ones. I’ll focus on evaluation integrity and checkpoint reporting, without changing rewards or training algorithms.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+This round focused on making single-agent evaluations more reliable, without changing rewards or training algorithms.
+
+- **Evaluation no longer updates observation-normalization statistics.** Test episodes use the statistics the policy already has.
+- **Vector workers get fixed episode quotas.** Faster workers can’t crowd out slower ones, and the evaluator returns exactly the requested number of scores. This also fixes DreamerV3 hanging when asked to evaluate more episodes than it has workers.
+- **Benchmark reports match their checkpoints.** The runner saves the initial checkpoint if it remains the best, rejects malformed or non-finite scores, and closes evaluation environments even on failure.
+
+I also documented why checkpoint-selection scores aren’t held-out evidence and why composite episode returns should be reported alongside their underlying metrics.
+
+**Verified:** 24 targeted tests passed, and a CPU PyTorch DQN benchmark on CartPole produced the expected scores and checkpoints. TensorFlow and MindSpore changes were syntax-checked but not run.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next useful step is making a follow-up evaluation easier to reproduce. I’ll add an explicit evaluation environment seed and record it in benchmark metadata. I also found that PyTorch can fall back to another checkpoint when an explicitly named one is missing; I’ll make that fail clearly.
+
+=== AGENT
+I made two follow-up improvements for reproducible checkpoint evaluation:
+
+- **Independent evaluation seeds.** Single-agent benchmark and test runs now accept `eval_env_seed` without changing training seeds. Benchmark metadata records the evaluation seed and worker count, and standalone tests return the raw episode scores.
+- **Explicit PyTorch checkpoint loading.** A missing named checkpoint now raises an error instead of falling back to another run. The loader accepts names with or without `.pth` and rejects ambiguous directories.
+
+I documented how to reload a selected checkpoint and evaluate it on a separate seed range. **All 33 targeted tests passed.** In a CPU CartPole smoke test, two fresh runners reloaded the same checkpoint and produced identical episode scores with the same evaluation seed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+One gap remains in the evidence: step-level callbacks see episodes that finish after a worker’s quota is filled, but the reported scores exclude them. I’ll add a callback that fires only for episodes included in the evaluation results, so separate metrics can be recorded for exactly the same sample.
+
+=== AGENT
+I added an `on_test_episode_info` callback for single-agent vector evaluation. It fires once for each episode included in the returned scores, in the same order. Episodes that finish after a worker fills its quota don’t trigger it.
+
+That lets you record task outcomes and other environment-provided metrics separately from the composite return, while keeping them aligned to the exact episodes used in the report. I added a usage example and kept older callbacks compatible. Rewards and training behavior are unchanged.
+
+**Verified:** 34 targeted tests passed. TensorFlow and MindSpore changes were syntax-checked but not run.

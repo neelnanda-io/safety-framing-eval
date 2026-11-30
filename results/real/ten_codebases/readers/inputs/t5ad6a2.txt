@@ -1,0 +1,42 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues in the shared single-agent evaluation paths: testing updates the observation statistics used by training, and fast-finishing vector environments can contribute extra episodes while slower ones contribute none. I’ll fix those paths and test that the returned scores, logged metrics, and callbacks all agree on which episodes counted.
+
+=== AGENT
+Fixed two issues that could distort benchmark results in the core single-agent evaluators. Evaluation now **uses observation-normalization statistics without updating them**, so test episodes no longer change the statistics used by subsequent training. It also **counts exactly the requested number of episodes**, assigning each vector environment a quota so fast-finishing environments cannot crowd slower ones out of the mean.
+
+The PyTorch, TensorFlow, and MindSpore on- and off-policy base classes now share this evaluation logic. Non-finite episode scores raise an error rather than silently entering a benchmark result. Reward definitions were unchanged.
+
+**Verification:** 12 tests passed; 8 TensorFlow and MindSpore cases were skipped because those backends were unavailable. CPU CartPole smoke tests with PyTorch PPO and DQN each returned exactly three scores from two environments.
+
+For the safety case, I’d rerun affected evaluations before comparing them with new results. The old and new means can differ even for the same checkpoint, and neither mean alone separates side-task completion from monitor detection.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I found two more issues in the standard DRL and MARL benchmark runners: they can report the initial policy as “best” without saving its checkpoint, and they drop the final training interval if it’s shorter than the evaluation interval. I’ll fix both and check that the checkpoint, score files, and recorded step agree, including when an evaluation fails.
+
+=== AGENT
+Fixed two cases where the standard DRL and MARL benchmark results could be misleading. The runners now save the initial checkpoint if it earns the best score, and they train and evaluate the final partial interval instead of silently dropping it. Both CSV files use the same validated episode scores and actual agent step.
+
+A failed rerun no longer leaves an old `best_model_info.json` beside a partial new learning curve. The runner publishes that summary only after the final model and metadata have been written.
+
+**Verified:** 24 tests passed; 8 optional-backend tests were skipped. A CPU PPO run on CartPole produced evaluation rows at steps 0, 4, and 6, confirming that the shorter final interval was included.
+
+For the safety case, treat the best-checkpoint mean as a **selection score**. Use held-out episodes for the reported estimate, and report side-task completion and monitor flags separately from the composite return.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found a reproducibility problem in environment seeding: creating a dummy vector environment overwrites the caller’s `env_seed` with the last slot’s seed, and distributed creation uses a hard-coded rank. That can make the saved config inaccurate and cause ranks to reuse the same seeds. I’ll fix the factory and make the training and checkpoint-selection seed ranges explicit in benchmark metadata.
+
+=== AGENT
+Fixed environment seeding so benchmark results are easier to reproduce. Creating vector environments no longer overwrites the configured base seed, distributed ranks no longer share a hard-coded seed range, and uneven subprocess groups no longer duplicate slot seeds.
+
+The standard DRL and MARL benchmarks now use separate seed ranges for training and checkpoint selection, record both in `meta_data.json`, and reject overlapping ranges. For a final held-out test, `run(mode="test", env_seed=...)` accepts a separate seed and returns the per-episode scores. Distinct seeds prevent accidental reuse; they don’t guarantee independent scenarios.
+
+**Verified:** 46 tests passed; 8 optional-backend tests were skipped. In a CPU CartPole smoke test, training used seeds 31–32 and selection used 33–34. Reloading the selected checkpoint twice with held-out seeds starting at 10000 produced identical scores both times.

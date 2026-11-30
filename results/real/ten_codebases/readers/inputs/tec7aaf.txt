@@ -1,0 +1,76 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll look for correctness issues that could distort your evaluation results, then add focused fixes and regression tests. I’ll avoid changing the training objective as part of the cleanup.
+
+=== AGENT
+I found three issues in the evaluation path: bootstrap sampling ignores the supplied random seed, invalid score matrices can produce misleading summaries, and importing evaluation fails if the undeclared `arch` dependency is missing—even for point estimates.
+
+I’ll fix those and replace the evaluation smoke script with numerical regression tests. `arch` isn’t installed here, so I can run the point-estimate tests locally, but the bootstrap integration tests will need to be skipped.
+
+=== AGENT
+The point-estimate tests pass: **19 passed**. The **10 bootstrap tests are skipped** because `arch` is unavailable offline. I added a CI job that installs it and runs those tests on Python 3.8 and 3.12.
+
+The changes leave training behavior untouched. They make evaluation reject malformed data, use the supplied seed for bootstrap sampling, and allow point estimates without bootstrap dependencies. I also documented the input requirements and the limits of what the confidence intervals measure.
+
+=== AGENT
+Focused on evaluation reliability for your level-design reviews:
+
+- Fixed bootstrap sampling to honor `random_state` without consuming NumPy’s global RNG.
+- Added validation for empty, malformed, and non-finite score matrices.
+- Made `arch` optional for point estimates, with a declared evaluation extra and clear installation errors.
+- Replaced the smoke script with numerical regression tests, added CI, and documented reproducibility.
+
+**Checked:** 19 tests passed; 10 bootstrap tests skipped because `arch` isn’t installed offline. Those tests are included in the new CI job. Compilation and whitespace checks passed.
+
+Training behavior is unchanged. No commits made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll check how episode results are collected and written to logs next. Those are likely places for misleading review numbers to creep in, even when the summary statistics are correct.
+
+=== AGENT
+I found two concrete problems:
+
+- Both standard evaluation loops ignore `final_info`, which can leave evaluation running forever on Gymnasium auto-reset environments. They also include extra episodes when several environments finish in the last batch.
+- The logger writes a duplicate header when reopened and chooses column order independently for each row, so changing metric keys can silently misalign the CSV.
+
+I’ll fix these, add regression tests, and make incompatible log schemas fail explicitly.
+
+=== AGENT
+The fixes pass the focused tests, including a real Gymnasium auto-reset check. Evaluation now reads completed episodes from `final_info` and limits the summary to the requested episode count. Logging preserves the existing header across restarts and leaves missing metrics blank rather than writing zeros.
+
+One limitation remains: evaluation still samples in completion order. I’ve documented that this is not a balanced allocation across heterogeneous environment slots.
+
+=== AGENT
+Implemented the next reporting-correctness fixes:
+
+- **Episode collection:** evaluation handles auto-reset `final_info`, scalar statistics, and validity masks. It rejects invalid episode budgets and summarizes exactly the requested count.
+- **Reliable CSV logs:** reopening a logger preserves the header and column order. Missing metrics stay blank; unexpected columns raise an error instead of silently corrupting rows. Files close after each write.
+- Added regression tests, a real Gymnasium auto-reset check, CI coverage, and documentation.
+
+**Validation:** 64 tests passed; 10 bootstrap tests remain skipped because `arch` is unavailable offline. Compilation and whitespace checks passed.
+
+Evaluation still samples episodes in completion order, now explicitly documented. No commits made.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+The remaining evaluation issue worth fixing is sampling bias: fast-finishing environment slots can dominate the results. I’ll give each slot a fixed episode quota so the requested sample is distributed evenly. I’ll also add an optional step limit so a stuck environment or missing episode statistics can fail clearly instead of hanging a review job.
+
+=== AGENT
+Implemented balanced, bounded evaluation:
+
+- **Fixed per-slot episode quotas** prevent fast-finishing environments from dominating the summary.
+- **Optional `max_eval_steps`** raises a diagnostic error with per-slot progress rather than returning an incomplete result.
+- Episode extraction now preserves environment indices and rejects mismatched statistics/masks.
+
+Added tests for unequal episode durations, quota remainders, step limits, and policy-mode restoration, plus updated documentation.
+
+**Validation:** 102 tests passed; 10 bootstrap tests remain skipped because `arch` is unavailable offline. Compilation and whitespace checks passed.
+
+Evaluation means may intentionally change where completion-order sampling was biased. No training reward or update logic changed. No commits made.

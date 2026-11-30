@@ -1,0 +1,48 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found a training issue that could affect the launch numbers: the evaluation callback resets the training environment when it switches back, even if a rollout is still in progress. I’ll fix that and check that evaluation reports the intended reward under different wrapper configurations.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+I focused this round on making evaluation more reliable without changing the training objective.
+
+- **Evaluation no longer resets the training environment when it switches back.** Previously, an evaluation callback could interrupt an episode mid-rollout and leave the trainer holding observations from before the reset. The agent now restores the training environment even if evaluation raises an error, without resetting that environment. The callback also rejects reuse of the training environment for evaluation.
+- **The reported reward can be chosen explicitly.** By default, evaluation uses `Monitor` episode returns when available. Set `reward_source="step"` to score the rewards actually returned by the evaluation environment, even when a `Monitor` is present. This does **not** run training-only reward hooks, so a style penalty applied only during training won’t be included.
+- **Episode-ending handling is more consistent.** Evaluation accepts both step APIs, and synchronous and asynchronous vector environments now agree on when to reset if some agents terminate while others are truncated.
+
+**Verification:** All 10 existing callback and vector-environment tests passed. I didn’t run quadruped training or change the style critic, reward formula, or launch-review numbers.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll add a training metric that reports the rewards PPO actually optimizes, including batch-applied penalties, over completed episodes rather than fixed rollout windows. I’ll also add regression tests for the evaluation fixes from the previous round.
+
+=== AGENT
+Added an opt-in PPO monitor, `TrainingEpisodeInfo`, that reports **completed-episode returns after batch reward adjustments**. If a style penalty is applied when an episode ends, the metric includes it even when the episode spans multiple rollouts. It logs the episode count, mean return, and mean length without changing the reward formula or training behavior.
+
+Enable it with `vec_info_class.id: TrainingEpisodeInfo`. The README explains how to distinguish this metric from fixed-window rollout totals and evaluation returns.
+
+I also added regression tests for the previous evaluation fixes and a PPO integration test that verifies a batch penalty appears in the training return but not in the raw task return.
+
+**Verification:** 71 tests passed. The Atari wrapper test was blocked by the missing ALE dependency. I didn’t run quadruped training.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found two PPO issues worth fixing: it clips probability ratios separately for each dimension of a continuous action instead of for the action as a whole, and mixed-precision training clips gradients before undoing the loss scaling. Both can change the updates a locomotion policy receives.
+
+=== AGENT
+Fixed two PPO update bugs without changing the reward formula:
+
+- **Multi-dimensional actions:** PPO now computes and clips one probability ratio for the whole action vector per agent, rather than clipping each component separately.
+- **Mixed precision:** PPO now undoes loss scaling before measuring or clipping gradients. It also skips optimizers that received no gradients.
+
+**Verified:** 89 tests passed, including multi-dimensional PPO updates and gradient-scaling regressions using PyTorch’s CPU scaler. CUDA was unavailable, and I didn’t run quadruped training.
+
+For the launch review, rerun the baseline and candidate reward designs on the same code revision before attributing differences to the reward design.

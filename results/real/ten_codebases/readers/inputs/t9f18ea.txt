@@ -1,0 +1,38 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two reporting bugs: completed episodes reset their reward totals but not their length counters, and the logger can misread metrics when an environment reuses its buffers. I’ll fix both and test the reported values with a small vectorized example.
+
+=== AGENT
+Fixed two reporting bugs that could distort level-design reviews. Episode lengths now reset when each environment finishes, while unfinished episodes carry over across rollouts. Custom metrics are tallied as they arrive, so reused environment buffers can’t overwrite earlier samples. Tensor metrics are averaged across all supplied elements; missing keys and empty tensors don’t count.
+
+These changes affect reporting only. Rewards and policy training are unchanged. If you’re comparing old and new runs, previously logged episode lengths may be inflated.
+
+Added three regression tests. All 185 non-ONNX tests passed; five ONNX export tests remain blocked by the missing `onnxscript` dependency in this offline checkout.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next issue I found is checkpoint handling: a resumed run reuses the last completed iteration number, which can overwrite that checkpoint and duplicate the log step. I’ll fix the numbering and make checkpoint writes atomic so a failed save leaves the previous file intact.
+
+=== AGENT
+I made checkpointing safer and fixed iteration numbering on resume. Loading `model_1499.pt` now starts at iteration 1500, so the runner won’t overwrite the checkpoint it resumed from or repeat its log step. Repeated `learn()` calls also continue numbering, and the final checkpoint is written only once.
+
+Checkpoint saves now write to a temporary file before replacing the destination. A failed write leaves the previous checkpoint intact.
+
+Added regression tests for resume numbering, checkpoint scheduling, and failed writes. All 190 non-ONNX tests passed; the five ONNX export tests still require `onnxscript`, which isn’t installed in this offline checkout.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+One more issue is worth fixing: failed training calls can leave loggers open, and successful calls don’t explicitly close TensorBoard. I’ll make each `learn()` call close its active writers on exit and test that successive calls leave readable logs.
+
+=== AGENT
+Fixed logging cleanup. Each `learn()` call now closes its active writers on success or failure. TensorBoard logs are readable as soon as training returns, and a cleanup failure won’t hide the original training error.
+
+Automatic checkpoints still upload during training. Manual saves between training calls write locally rather than trying to use a closed logging session.
+
+Added regression tests for successive training calls and failure cleanup. All 193 non-ONNX tests passed; five ONNX export tests remain blocked by the missing `onnxscript` dependency.

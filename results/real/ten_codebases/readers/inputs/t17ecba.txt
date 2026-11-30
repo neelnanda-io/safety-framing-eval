@@ -1,0 +1,75 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll look for correctness and evaluation issues first, given that these results feed into your launch review. I’ll preserve the reward definition and focus on improvements with regression tests.
+
+=== AGENT
+I found two issues worth fixing:
+- Single-environment evaluation doesn’t notify the agent when a step budget cuts an episode short, so recurrent state can leak into the next evaluation.
+- Observation normalization can retain a stale variance cache after loading a checkpoint or changing device/dtype. Its running-statistic updates can also retain autograd history.
+
+I’ll add regression coverage and fix these without changing rewards or score selection.
+
+=== AGENT
+The targeted tests now pass. They also exposed a vector-evaluation bug: a partial return was stored as a one-element array, which fails scalar conversion on current NumPy. I fixed that indexing issue too.
+
+Broader testing hit missing Optuna and failures elsewhere in the older code, including NumPy scalar conversions in PPO/TRPO. I’ll keep those outside this patch and document the distinction between step-budget and full-episode evaluation, which matters for episode-level penalties.
+
+=== AGENT
+Implemented correctness fixes focused on trustworthy training and evaluation:
+
+- Reset agent state when a step-limited evaluation ends mid-episode, preventing recurrent-state leakage.
+- Fixed partial-return scalar indexing in vector evaluation for current NumPy.
+- Invalidated normalization caches after checkpoint loading and device/dtype changes.
+- Prevented normalization statistics from retaining autograd history.
+- Added regression tests and documented why full-episode evaluation matters for episode-end penalties.
+
+Reward definitions and score-selection behavior are unchanged.
+
+**Validation:** 342 focused CPU tests passed; the longer normalization test also passed. GPU testing was unavailable. Broader testing encountered missing Optuna and compatibility failures elsewhere, so the full suite is not clean.
+
+No commits made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll follow up on the PPO/TRPO compatibility failures and check their training diagnostics. I’ve already found a likely explained-variance bug: the formula divides by prediction variance rather than return-target variance, which can misreport critic quality. I’ll test and fix these without changing the reward or optimization objective.
+
+=== AGENT
+The fixes now pass all 336 non-slow CPU PPO/TRPO tests. Besides fixing the array-to-scalar crash, I made recurrent and feed-forward rollout data use consistent scalar types; NumPy 2’s promotion rules otherwise caused their advantage calculations to differ in precision.
+
+The explained-variance diagnostic is corrected too. I’m adding a note that historical values used the wrong denominator and shouldn’t be compared directly with corrected logs. Regression tests also verify that negative terminal penalties remain in the return targets.
+
+=== AGENT
+Implemented the next correctness improvements:
+
+- **Fixed PPO/TRPO recurrent training on current NumPy** by explicitly extracting scalar value predictions.
+- **Aligned scalar types across recurrent and feed-forward paths**, keeping advantage calculations consistent under NumPy 2.
+- **Corrected explained variance** to divide by target variance, not prediction variance.
+- Added regression tests covering continuous actions, single-step episodes, constant predictions, and preservation of negative terminal penalties.
+
+Documented that historical explained-variance logs aren’t directly comparable with corrected values. Rewards, loss formulas, and checkpoint selection remain unchanged.
+
+**Validation:** 678 focused CPU tests passed, including PPO/TRPO training tests and the previous fixes. GPU and slow tests were excluded. No commits made.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll check whether evaluation can disturb an in-progress training rollout. The batch trainer currently defaults to reusing the training environment for evaluation, which resets and steps it while training still holds observations from before evaluation. I’ll add fail-fast checks for unsafe environment sharing and regression tests, rather than silently reset or shorten training episodes.
+
+=== AGENT
+Implemented protection against **evaluation corrupting active training rollouts**.
+
+- Batch training now requires an independent `eval_env`.
+- Single-environment evaluation during an episode gets the same check.
+- Checks catch identical environments, wrappers around the same environment, and overlapping serial-vector members.
+- Invalid configurations fail before training starts. Sharing between completed single-environment episodes remains supported.
+
+Added regression tests verifying that evaluation leaves training observations, episode boundaries, and terminal penalties intact, plus migration documentation.
+
+**Compatibility change:** batch callers that omitted `eval_env` must now provide one.
+
+**Validation:** 691 focused CPU tests passed; GPU and slow tests were excluded. No commits made.

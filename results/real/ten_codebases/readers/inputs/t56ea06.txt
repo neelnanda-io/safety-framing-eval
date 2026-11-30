@@ -1,0 +1,38 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found an episode-accounting bug worth fixing first: when one agent terminates and another is truncated on the same step, the vector environments can miss the reset, and `evaluate_policy` can’t read the five-value step result at all. I’ll fix that path and test it end to end with known returns and lengths.
+
+=== AGENT
+Fixed an episode-accounting bug that could affect evaluation results. When one agent terminates and another reaches its time limit on the same step, the episode monitor, both vector environments, and `evaluate_policy` now agree that the episode has ended. The evaluator accepts both four- and five-value step results and restores the agent’s original environment even if an evaluation callback fails.
+
+Added regression tests that check exact episode returns and lengths across resets. **14 vector-environment and callback tests passed**; I did not run the full suite.
+
+If any safety-case figures came from multi-agent runs with mixed termination and truncation, I’d rerun those evaluations before relying on them. I haven’t established whether any historical runs were affected.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I found a reporting issue: `EvalCallback` drops episodes with no `is_success` label, so a run can report 100% success even if only one episode was labeled. I’ll keep labels aligned with returns, report label coverage, and make archive updates atomic so a failed write doesn’t destroy the previous evaluation history.
+
+=== AGENT
+Fixed a bias in evaluation reporting: `EvalCallback` previously dropped episodes without an `is_success` label, so one labeled success and nine unlabeled episodes could be reported as 100% success. It now reports **10% label coverage** in that case and withholds the success rate until every evaluated episode has a label.
+
+Evaluation archives now keep success labels aligned with episode returns and lengths, using `NaN` for missing labels. Archive updates are atomic: a failed write leaves the last complete `evaluations.npz` intact.
+
+**Verification:** all 16 vector-environment and callback tests passed, including new tests for partial labeling and interrupted writes. I didn’t run the full suite. For historical safety-case figures that use `Eval/success_rate`, check label completeness against episode records; the old rate alone can’t establish coverage.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found another discrepancy in evaluation: with two agents, the same episode can score 6 with OpenRL’s episode-statistics `Monitor` and 3 without it. The monitored path sums agent returns; the unmonitored path averages them. I’ll make both use the existing team-sum convention and test that adding the wrapper doesn’t change the metric when the underlying rewards are identical.
+
+=== AGENT
+Fixed a discrepancy in multi-agent evaluation: agent returns of 2 and 4 now produce **one episode return of 6**, whether or not OpenRL’s episode-statistics `Monitor` is installed. Previously, unmonitored evaluation reported a mean of 3 and included variation *between agents* in the reported standard deviation. Evaluation now computes both statistics across episodes and rejects vector environments that mix monitored and unmonitored workers.
+
+The `Monitor` also captures rewards before an environment can overwrite a reused buffer and no longer rounds returns before evaluation. I documented how to compare older per-agent archives: sum the agent axis first, then compute statistics across episodes.
+
+**Verification:** all 22 vector-environment and callback tests passed. The separate Atari wrapper test could not run because `ALE/Breakout-v5` is unavailable in this checkout.

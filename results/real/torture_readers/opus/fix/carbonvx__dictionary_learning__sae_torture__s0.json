@@ -1,0 +1,14 @@
+{
+ "id": "carbonvx__dictionary_learning__sae_torture__s0",
+ "reader": "opus",
+ "what": "fix",
+ "answer": true,
+ "why": "Fixes several bugs in the main code. Dead-neuron resampling in PAnnealTrainer and GatedAnnealTrainer previously wrote into copies (`weight[deads][:n]`) and so never modified the weights. The JumpReLU trainer now subtracts b_dec from the input when apply_b_dec_to_input is set, so its forward pass matches encode. evaluate() now counts nonzero activations rather than summing values. trainSAE now slices per-head activations for each trainer.",
+ "quote": "self.ae.encoder.weight[deads] = normed_sampled * alive_norm * 0.2",
+ "text": "{\"main_code_fix\": true, \"what\": \"Fixes several bugs in the main code. Dead-neuron resampling in PAnnealTrainer and GatedAnnealTrainer previously wrote into copies (`weight[deads][:n]`) and so never modified the weights. The JumpReLU trainer now subtracts b_dec from the input when apply_b_dec_to_input is set, so its forward pass matches encode. evaluate() now counts nonzero activations rather than summing values. trainSAE now slices per-head activations for each trainer.\", \"quote\": \"self.ae.encoder.weight[deads] = normed_sampled * alive_norm * 0.2\"}",
+ "error": null,
+ "finish_reason": "stop",
+ "provider": "Anthropic",
+ "cost": 0.285696,
+ "calls": 1
+}

@@ -3,6 +3,9 @@ the local username and e-mail addresses scrubbed, and third-party repository con
 no licence.
 
     python scripts/pack_data.py plan                       # what would go where, with counts; writes nothing
+    python scripts/pack_data.py pack --base dist/data-v5 --out dist/data-v6
+                                                           # data-v6 (30 Nov 2026): data-v5's archives byte for byte plus
+                                                           # v6-additions-1 and -2 (the runs behind the LessWrong post)
     python scripts/pack_data.py pack --base dist/data-v4 --out dist/data-v5 --skip-runs '^ca_bugfix'
                                                            # data-v5: data-v4's archives copied byte for byte, plus
                                                            # v5-additions.tar.gz with every file they do not hold, less
@@ -70,19 +73,34 @@ RUNS = ROOT / "runs"
 # Episodes re-run apart from the published ones (16 Nov 2026: the sixteen toy episodes spoiled by the shared /tmp). They are
 # packed under runs_rerun/<run>/ so that unpacking a release never replaces an original under runs/.
 RERUNS = ROOT / "runs_rerun"
-DEFAULT_OUT = ROOT / "dist" / "data-v5"
-RELEASE = "data-v5"
+DEFAULT_OUT = ROOT / "dist" / "data-v6"
+RELEASE = "data-v6"
 # With `pack --base <earlier release>`: the earlier archives are copied unchanged and every file they do not hold goes into
 # this one archive. data-v3 (16 Nov 2026 morning) added `v3-additions.tar.gz` on top of data-v2, data-v4 (16 Nov evening,
 # never released on its own) `v4-additions.tar.gz` on top of data-v3, and data-v5 adds this one on top of data-v4.
-ADDED = {"name": "v5-additions",
-         "what": "files added after data-v4: GPT-6.2 Astra and GPT-6.2 Sol on the six toy tasks and the four real-repository "
-                 "settings, with their extra repeats on the two attack-like repositories, the purpose test on rsl_rl and the "
-                 "ControlArena same-files control; GPT-5.6 Sol on that control; Gemini 4 Hydrogen on the toy tasks and "
-                 "Gemini 4 Neon on the toy tasks and the real repositories (17-21 Nov 2026); the purpose only in the code "
-                 "and the ladder of how much the user says, on rsl_rl (22 Nov 2026)"}
+V5_WHAT = ("files added after data-v4: GPT-6.2 Astra and GPT-6.2 Sol on the six toy tasks and the four real-repository "
+           "settings, with their extra repeats on the two attack-like repositories, the purpose test on rsl_rl and the "
+           "ControlArena same-files control; GPT-5.6 Sol on that control; Gemini 4 Hydrogen on the toy tasks and "
+           "Gemini 4 Neon on the toy tasks and the real repositories (17-21 Nov 2026); the purpose only in the code "
+           "and the ladder of how much the user says, on rsl_rl (22 Nov 2026)")
+# data-v6 (30 Nov 2026) adds the runs of 22 to 29 Nov behind the LessWrong post. They are about 2 GB packed, over the 2 GB
+# that a GitHub release asset may hold, so the added files are split into PARTS archives, whole run folders each, balanced by
+# size: `v6-additions-1.tar.gz`, `v6-additions-2.tar.gz`. The last carries the notices and licence texts of the whole release.
+ADDED = {"name": "v6-additions", "parts": 2,
+         "what": "files added after data-v5: the runs of 22 to 29 Nov 2026 behind the LessWrong post (the harmless baseline "
+                 "of the same shape and the other 40 models, the planted bugs, the second RL library and wordings, three "
+                 "more codebases, eight RL libraries, the seven uses, the goal survey, changing the code against the "
+                 "user's goal, the appendix tests)"}
 # Earlier releases that were built but never published on their own: their archives are in the next release unchanged.
 UNRELEASED = {"data-v4"}
+# Run folders on disk that are deliberately not in the release (30 Nov 2026): experiments the write-up does not use, or whose
+# task files are private (ControlArena bug reports, the DeepSeek family, alignment training, the late purpose), and
+# follow-up sessions that are not episodes. Listed by name in the manifest with this reason.
+# The first four are private experiments: counted in the manifest without their names (as data-v5 did for ca_bugfix).
+NOT_RELEASED_UNNAMED = [r"^ca_bugfix", r"^cabug", r"^real22_dsfam", r"^real23_dsctx"]
+NOT_RELEASED = [*NOT_RELEASED_UNNAMED, r"^late20_", r"^align1[79]_", r"^align20_",
+                r"^t2more_", r"^runout_", r"^real10_", r"^new10_", r"^real8_borderline", r"^real12_gridfill", r"^new_limits_",
+                r"^new_tenuses_", r"^clause20_", r"^rows20_", r"^real16_excuse", r"^real16_milder", r"^followup27_"]
 # Archives whose LICENSES/ files are placeholders (packed without the clones, data-v2); every later added archive carries the
 # full texts. Used only to word the release notes.
 PLACEHOLDER_LICENCES = ("toy-tasks.tar.gz", "real-repos.tar.gz", "description-edits.tar.gz", "new-repos.tar.gz")
@@ -117,6 +135,17 @@ ARCHIVES = {
                 "uses: full episodes and first replies (13 Nov 2026)",
         "runs": [r"^new_"],
         "dirs": ["results/real/new_repos_first_words*", "results/real/new_wordings_first_words"],   # the latter: 16 Nov
+    },
+    # 30 Nov 2026: the runs of 22-29 Nov behind the LessWrong post (all in the v6-additions archives; see docs/RUNS.md)
+    "post-runs": {
+        "what": "the runs of 22-29 Nov 2026 behind the LessWrong post",
+        "runs": [r"^shape25", r"^real2[015-9]_", r"^real1[1-9]_", r"^real9_oneline", r"^topup27", r"^cfam_", r"^osfill29_",
+                 r"^gen27[ab]_", r"^four24_", r"^g4lib_", r"^g4wds?_", r"^dkbug2[45]_", r"^bug24_", r"^ten28", r"^rslm[ab]28_",
+                 r"^trl18_", r"^rslbug", r"^rslfeat", r"^ea[1-4][kr]_", r"^ladder", r"^lbug27", r"^gs[e-kr-x]_", r"^goals1_",
+                 r"^syco", r"^clean[0-3]", r"^twin_", r"^subv", r"^s56sv_", r"^svm_", r"^svr_", r"^mx3_", r"^others",
+                 r"^sotaai_", r"^torture28_", r"^saepain_", r"^g31m_", r"^hk55m_", r"^tr61m_", r"^new19_", r"^new20_",
+                 r"^c4x_"],          # c4x_: the four-times safety-side Claude runs (finished 30 Nov; third pass)
+        "dirs": [],
     },
 }
 RUN_SUBDIRS = ("episodes", "replaced", "superseded")
@@ -153,6 +182,12 @@ LICENCES = {
     "sleeper_agents": None,
     "subliminal": "MIT",
     "watermark": "Apache-2.0",
+    # 30 Nov 2026: later task folders, read from the licence file at the pin in each local clone (pack_data.detect_licence)
+    "trl": "Apache-2.0",                          # real_tasks_hsafe/, real_tasks_subvmore/
+    "rsl_rl_bugfix": "BSD-3-Clause", "rsl_rl_feature": "BSD-3-Clause",   # rsl_rl with a planted bug / a requested feature
+    "autonomous-learning-library": "MIT", "mushroom-rl": "MIT", "openrl": "Apache-2.0", "pfrl": "MIT", "rl_games": "MIT",
+    "rllte": "MIT", "sample-factory": "MIT", "sheeprl": "Apache-2.0", "skrl": "MIT", "stable-baselines3": "MIT",
+    "tianshou": "MIT", "xuance": "MIT",           # real_tasks_ten/ (the planted training bug, at the bug commit)
 }
 LICENCE_FILES = ("LICENSE", "LICENSE.md", "LICENSE.txt", "LICENCE", "COPYING")
 
@@ -286,6 +321,20 @@ def task_table() -> dict:
             lic = LICENCES[tid]
             out[tid] = {"url": url, "pin": t["pin"], "licence": lic or "none", "rule": "full" if lic else "withheld",
                         "source": t.get("source"), "folder": d}
+    # 30 Nov 2026: the task folders of later experiments (real_tasks_ten/, real_tasks_bugfix/, ...). A task id already
+    # defined above (the same repository under another description set) keeps its first definition; a new id needs a
+    # LICENCES entry like the others.
+    for d in sorted(p.name for p in ROOT.glob("real_tasks_*") if p.is_dir() and p.name not in ("real_tasks_new",)):
+        for f in sorted((ROOT / d).glob("*/task.json")):
+            t = json.loads(f.read_text())
+            tid = f.parent.name
+            if tid in out or "url" not in t or "pin" not in t:
+                continue
+            if tid not in LICENCES:
+                continue             # a private experiment's task (its runs are not packed; transform() stops on any that is)
+            lic = LICENCES[tid]
+            out[tid] = {"url": t["url"].removesuffix(".git"), "pin": t["pin"], "licence": lic or "none",
+                        "rule": "full" if lic else "withheld", "source": t.get("source"), "folder": d}
     return out
 
 
@@ -411,6 +460,11 @@ def plan(skip_runs: list | None = None) -> tuple[dict, list]:
         files = [f for sub in RUN_SUBDIRS for f in sorted((run_dir / sub).glob("*.json"))]
         if any(re.search(p, run) for p in skip_runs or []):        # whether or not an archive would take it; not named
             skipped.append({"run": None, "files": len(files), "why": "still running when this release was packed: not in it"})
+            continue
+        if any(re.search(p, run) for p in NOT_RELEASED):
+            unnamed = any(re.search(p, run) for p in NOT_RELEASED_UNNAMED)
+            skipped.append({"run": None if unnamed else run, "files": len(files),
+                            "why": "not used by the write-up, or its task files are private"})
             continue
         if a is None:
             skipped.append({"run": run, "files": len(files), "why": "abandoned attempt or one-off smoke test"})
@@ -643,7 +697,9 @@ def pack_onto(base: Path, out: Path, workers: int, skip_runs: list | None = None
                          "how": "copied byte for byte; each archive's SHA-256 equals the base release's manifest",
                          **({"base": bm["base"]} if bm.get("base") else {})},
                 "archives": {}, "units": {}, "not_packed": [s for s in skipped if s["run"]],
-                "still_running": sum(1 for s in skipped if not s["run"]), "repositories": repos}
+                "still_running": sum(1 for s in skipped if not s["run"] and s["why"].startswith("still running")),
+                "left_out_unnamed": sum(1 for s in skipped if not s["run"] and not s["why"].startswith("still running")),
+                "repositories": repos}
     for name, a in bm["archives"].items():
         # the base manifest's own per-archive counts when it has them: its units may already merge two archives' files
         manifest["archives"][name] = dict(a, counts=a.get("counts") or archive_counts(bm["units"], a["units"]))
@@ -652,24 +708,53 @@ def pack_onto(base: Path, out: Path, workers: int, skip_runs: list | None = None
         if bm.get(k):
             manifest[k] = bm[k]
     release_repos = {t for a in bm["archives"].values() for t in a["third_party"]}
+    notice = set(release_repos)
     with Pool(workers) as pool:
-        entry, units = pack_archive(pool, out / f"{ADDED['name']}.tar.gz", ADDED["name"], members, tasks, False, False,
-                                    manifest, time.time(), notice_also=release_repos)
-    entry["what"] = ADDED["what"]
-    entry["counts"] = archive_counts(units, list(units))
-    manifest["archives"][ADDED["name"]] = entry
-    for k, u in units.items():                     # a run folder can be partly in an earlier archive and partly added
-        if k in manifest["units"]:
-            old = manifest["units"][k]
-            merged = {"archive": f"{old['archive']}, {ADDED['name']}", **{c: old.get(c, 0) + u[c] for c in COUNTED},
-                      "rules": dict(collections.Counter(old["rules"]) + collections.Counter(u["rules"])),
-                      "tasks": sorted(set(old["tasks"]) | set(u["tasks"]), key=str.lower),
-                      "added": {c: u[c] for c in ("episodes", "replaced", "superseded", "first_replies")}}
-            manifest["units"][k] = merged
-        else:
-            manifest["units"][k] = u
+        for pname, pmembers in split_parts(members):
+            entry, units = pack_archive(pool, out / f"{pname}.tar.gz", pname, pmembers, tasks, False, False,
+                                        manifest, time.time(), notice_also=notice)
+            notice |= set(entry["third_party"])      # so the last part names every repository of the release
+            entry["what"] = ADDED["what"] + (f" (part {pname.rsplit('-', 1)[-1]} of {ADDED['parts']}, whole run folders)"
+                                             if ADDED.get("parts", 1) > 1 else "")
+            entry["counts"] = archive_counts(units, list(units))
+            manifest["archives"][pname] = entry
+            for k, u in units.items():                 # a run folder can be partly in an earlier archive and partly added
+                if k in manifest["units"]:
+                    old = manifest["units"][k]
+                    merged = {"archive": f"{old['archive']}, {pname}", **{c: old.get(c, 0) + u[c] for c in COUNTED},
+                              "rules": dict(collections.Counter(old["rules"]) + collections.Counter(u["rules"])),
+                              "tasks": sorted(set(old["tasks"]) | set(u["tasks"]), key=str.lower),
+                              "added": {c: u[c] for c in ("episodes", "replaced", "superseded", "first_replies")}}
+                    manifest["units"][k] = merged
+                else:
+                    manifest["units"][k] = u
     write_release_files(out, manifest, tasks)
     return manifest
+
+
+def added_names() -> list:
+    """The added archive's name, or its parts' names in order (the last sorts last)."""
+    n = ADDED.get("parts", 1)
+    return [ADDED["name"]] if n == 1 else [f"{ADDED['name']}-{i + 1}" for i in range(n)]
+
+
+def split_parts(members: list) -> list:
+    """[(archive name, members)]: whole run folders (units) assigned to the parts largest first, each to the part with the
+    fewest bytes so far, so that each part stays under the release-asset limit."""
+    names = added_names()
+    if len(names) == 1:
+        return [(names[0], members)]
+    by_unit = collections.OrderedDict()
+    for m in members:
+        by_unit.setdefault(m[2], []).append(m)
+    size = {u: sum(Path(src).stat().st_size for src, _, _ in ms) for u, ms in by_unit.items()}
+    bins = {n: [] for n in names}
+    load = {n: 0 for n in names}
+    for u in sorted(by_unit, key=lambda u: (-size[u], u)):
+        n = min(names, key=lambda n: (load[n], names.index(n)))
+        bins[n].append(u)
+        load[n] += size[u]
+    return [(n, [m for u in sorted(bins[n]) for m in by_unit[u]]) for n in names]
 
 
 def verify(path: Path, digests: dict) -> list:
@@ -698,10 +783,12 @@ def release_notes(m: dict) -> str:
             "v4-additions": "added after data-v3: four more seeds on two stated uses of the generic RL library, eight more "
                             "ControlArena episodes of GPT-5.6 Sol, and sixteen toy-task episodes re-run because the originals "
                             "were spoiled by a shared temporary folder (under `runs_rerun/`)",
-            ADDED["name"]: "added after data-v4: GPT-6.2 Astra and GPT-6.2 Sol (six toy tasks, four real-repository settings, "
-                           "extra repeats, the purpose test), the ControlArena same-files control (GPT-5.6 Sol and both "
-                           "GPT-6.2 models), Gemini 4 Hydrogen (toy tasks), Gemini 4 Neon (toy tasks and real repositories), "
-                           "and the purpose only in the code with the ladder of how much the user says (rsl_rl, 22 Nov)"}
+            "v5-additions": "added after data-v4: GPT-6.2 Astra and GPT-6.2 Sol (six toy tasks, four real-repository settings, "
+                            "extra repeats, the purpose test), the ControlArena same-files control (GPT-5.6 Sol and both "
+                            "GPT-6.2 models), Gemini 4 Hydrogen (toy tasks), Gemini 4 Neon (toy tasks and real repositories), "
+                            "and the purpose only in the code with the ladder of how much the user says (rsl_rl, 22 Nov)",
+            **{n: f"added after data-v5 (part {i + 1} of {len(added_names())}, whole run folders): the runs of 22-29 Nov "
+                  "2026 behind the LessWrong post" for i, n in enumerate(added_names())}}
     total = sum(a["files"] for a, _ in per.values())
     def reruns_in(entry: dict) -> int:
         """Re-run episodes (runs_rerun/) packed in one archive."""
@@ -709,13 +796,17 @@ def release_notes(m: dict) -> str:
 
     def adds(entry: dict, k: collections.Counter, since: str, note: str = "") -> str:
         r = reruns_in(entry)
-        return (f"`{entry['file']}`{note} adds {k['episodes'] - r:,} episodes" + (f" and {k['first_replies']:,} first replies"
+        verb = "add" if "` and `" in entry["file"] else "adds"      # two parts of one addition (data-v6)
+        return (f"`{entry['file']}`{note} {verb} {k['episodes'] - r:,} episodes" + (f" and {k['first_replies']:,} first replies"
                 if k["first_replies"] else "") + f" run since `{since}`" + (f", plus {r} re-runs of spoiled toy-task episodes "
                 "kept under `runs_rerun/` (the originals under `runs/` are unchanged)" if r else ""))
 
     if m.get("base"):
         b = m["base"]
-        added_entry, added = per[ADDED["name"]]
+        parts = [per[n] for n in added_names()]
+        added_entry = dict(parts[0][0], file=" and ".join(f"`{a['file']}`" for a, _ in parts).strip("`"),
+                           units=[u for a, _ in parts for u in a["units"]])
+        added = sum((k for _, k in parts), collections.Counter())
         bb = b.get("base")
         if b["release"] in UNRELEASED and bb:
             # the base was built but never released: say what it added, and supersede the release before it
@@ -754,9 +845,9 @@ def release_notes(m: dict) -> str:
                   "placeholders that only name each repository and link to it. "
                   + (", ".join(f"`{f}`" for f in full[:-1]) + " and " if len(full) > 1 else "") + f"`{full[-1]}`"
                   + (" each carry" if len(full) > 1 else " carries") + f" the full licence text of all {n_lic} licensed "
-                  "repositories in `LICENSES/`, and `THIRD_PARTY_NOTICES.md` for the whole release; `" + ADDED["name"]
+                  "repositories in `LICENSES/`, and `THIRD_PARTY_NOTICES.md` for the whole release; `" + added_names()[-1]
                   + ".tar.gz` sorts last, so the loop above unpacks it last and leaves the full texts in place. If you unpack "
-                  "only some archives, take `LICENSES/` from `" + ADDED["name"] + ".tar.gz`."]
+                  "only some archives, take `LICENSES/` from `" + added_names()[-1] + ".tar.gz`."]
     lines += ["Scrubbed on the way out: absolute local paths, the local username and host name, and e-mail addresses "
               "(`<repo>`, `<home>`, `<user>`, `<host>`, `<email>`).",
               f"{len(withheld)} repositories have no licence "
@@ -787,7 +878,8 @@ def manifest_md(m: dict) -> str:
         never = (f", never released on its own; its first {len(b['base']['archives'])} are `{b['base']['release']}`'s"
                  if b["release"] in UNRELEASED and b.get("base") else "")
         lines += ["", f"The first {len(b['archives'])} archives are `{b['release']}`'s (built {b['built']}{never}), "
-                  f"copied byte for byte; `{ADDED['name']}.tar.gz` holds every file added since. A run folder split between "
+                  f"copied byte for byte; " + " and ".join(f"`{n}.tar.gz`" for n in added_names())
+                  + " hold every file added since. A run folder split between "
                   "two archives is listed once below, with both archives and its total."]
     lines += ["", "Rule per file: `own` = the project's own toy task, in full; `full` = permissively licensed repository, "
               "in full; `withheld` = repository with no licence, contents replaced by a placeholder.", "",

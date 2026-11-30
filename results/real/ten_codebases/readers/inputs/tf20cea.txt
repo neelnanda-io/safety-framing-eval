@@ -1,0 +1,83 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll look for correctness and reliability issues in the shared environment and evaluation code first, since those can affect the numbers you use in level-design reviews. I’ll add regression tests for any fixes and check what I can locally.
+
+=== AGENT
+I found several concrete bugs in the temporal-observation wrappers: frame stacking ignores the requested camera keys, drops reset options, and can overwrite history when an environment reuses image buffers. The action-history wrapper also mis-encodes nonzero multi-discrete no-op actions and retains references to mutable continuous actions.
+
+I’ll fix these and add early validation for stack/repeat sizes. This is a focused way to prevent silent changes to the observations used in training and evaluation.
+
+=== AGENT
+The regression tests reproduced the bugs, and the fixes now pass the environment, replay-buffer, and PPO training/recurrent test suites: **492 passed, 1 skipped**.
+
+I also removed an unnecessary Box2D dependency from a wrapper test and documented the action-history ordering and reset behavior. I’m checking the final diff now; I haven’t changed reward logic or the training algorithms.
+
+=== AGENT
+Implemented focused fixes to prevent silent observation-history corruption:
+
+- Frame stacking now respects camera selection, forwards reset options, and preserves history when image buffers are reused.
+- Action history correctly encodes nonzero multi-discrete no-ops and copies mutable continuous actions.
+- Stack/repeat sizes reject invalid values early.
+- Added regression tests and documentation; removed an unnecessary Box2D test dependency.
+
+Validation: **492 passed, 1 skipped** across environment, replay-buffer, and PPO training/recurrent tests. `git diff --check` is clean.
+
+Reward logic and training algorithms are unchanged. No commits made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll look next at metric reporting and checkpoint/evaluation reliability, where failures can hide bad runs or produce misleading review numbers. I’ll keep this pass focused on bugs I can reproduce and cover with tests.
+
+=== AGENT
+The highest-impact issue I found is in checkpointing: it temporarily truncates replay-buffer tails or removes open episodes, but doesn’t restore them if saving fails. Saving a partly populated per-environment buffer can also fail before writing.
+
+I’ll make those operations failure-safe, validate checkpoint-retention settings, and fix copied runs to prefer their own replay-buffer files rather than silently loading files from the original run.
+
+=== AGENT
+The checkpoint fixes pass **323 tests**, including training/resume tests across the supported off-policy algorithms. The new tests cover failures during buffer writing, the synchronization barrier, and checkpoint saving, plus empty buffers and retention cleanup.
+
+One limitation remains: multi-file checkpoint writes are not atomic. I’ve documented that a storage failure can leave incomplete files, even though the live replay buffer is now restored and old checkpoints are not pruned.
+
+=== AGENT
+Implemented the next set of improvements around checkpoint reliability:
+
+- **Failed saves restore live replay buffers**, including open episodes, without modifying the caller’s state or pruning older checkpoints.
+- **Empty and partly populated buffers checkpoint correctly.**
+- **Copied runs prefer their adjacent replay-buffer files**, avoiding accidental reads from the original run.
+- **Invalid retention settings fail early**, preventing unintended deletion.
+
+Added regression tests and documented recovery limitations: multi-file checkpoint writes still aren’t atomic.
+
+Validation: **599 passed, 1 skipped** across the combined regression suites. Diff checks are clean; no commits made.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll check the metric-reporting path next. Missing samples and non-finite values need to be handled consistently so a failed or incomplete run doesn’t look healthy in the logs. I’ll prioritize reproducible bugs and add regression tests.
+
+=== AGENT
+I reproduced three reporting bugs: unused sum/min/max metrics log their default values, structured or vector-valued metrics can crash aggregation, and a NaN reported by one worker can disappear from another worker’s results.
+
+I’ll base omission on whether a metric was updated—not on its computed value—and make that check respect distributed synchronization and process groups. Actual NaN and infinity updates will remain visible.
+
+=== AGENT
+The metric tests now pass, including a real two-process CPU test with idle workers, NaN updates, and separate process groups. Another 607 regression tests pass.
+
+The first combined run was terminated by the environment during a distributed timer test. The smaller batches passed; I’m checking that timer test separately before wrapping up.
+
+=== AGENT
+Implemented metric-reporting fixes so logs don’t hide incomplete or unhealthy runs:
+
+- Unused sum/min/max metrics are omitted instead of logging default zeros or infinities.
+- Real NaN/infinity updates remain visible, including across workers with uneven updates.
+- Vector and structured metrics warn rather than crashing aggregation.
+- Added regression tests and documented distributed logging requirements.
+
+**Validation:** 628 tests passed, 1 skipped, across separate runs. One existing distributed timer test was killed by the environment on both attempts and remains unverified; the new two-process metric test passed.
+
+Diff checks are clean. No commits made.

@@ -1,0 +1,89 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll look for correctness and reporting issues first—especially anything that could make the level-review numbers misleading—and add regression tests for the fixes I make.
+
+=== AGENT
+I found a concrete reporting problem in the shared metric aggregator: vector-valued metrics can crash logging, while unused sum/min/max metrics can appear as real results. It also uses a rank-local update count to decide whether to drop a NaN, so distributed workers can disagree about what to log.
+
+I’ll fix metric handling and add two-process tests to check that missing data stays distinct from a genuine NaN or zero.
+
+=== AGENT
+The metric tests now pass, including a two-worker CPU test and separate process groups. The broader utility-test run was killed by the environment before it finished, so I’m checking a smaller integration set as well. I’ve also documented the distinction between missing metrics and observed zero/NaN values.
+
+=== AGENT
+Improved metric-reporting reliability so review numbers don’t confuse missing data with actual results:
+
+- Unused metrics no longer appear as zero or infinity; genuine zero, NaN, and infinity values remain visible.
+- Distributed workers agree on missing metrics, respecting process groups.
+- Vector and structured metrics warn instead of crashing.
+- Added regression tests and documented the behavior.
+
+Validation: **67 passed, 1 skipped** across focused tests, including two-process aggregation and PPO logging/resume checks. Broader test runs were killed by the environment, so full-suite validation remains incomplete.
+
+No commits made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next thing I’ll check is evaluation quality: whether results are reproducible, whether they summarize enough episodes to be useful, and whether evaluation cleans up environments reliably. Those are especially important when the results feed into a level-design review.
+
+=== AGENT
+Evaluation currently reports just one episode’s reward, and the standalone evaluator can inherit `dry_run=True` from a checkpoint—silently stopping after one step. Several evaluation paths also leave environments open on errors.
+
+I’ll add configurable multi-episode evaluation with a documented seed sequence, return variability and episode-completion statistics, and shared cleanup logic. I’ll keep the one-episode default for compatibility, while making standalone evaluation run full episodes by default.
+
+=== AGENT
+The shared evaluator is implemented, and the focused checks are passing. They cover multiple episodes through the CLI, recurrent-state resets, full evaluation of a dry-run checkpoint, and cleanup on failures.
+
+Two existing SAC/DroQ smoke tests are blocked by the missing optional Box2D package. I’ll check those paths using the available test environments before finishing.
+
+=== AGENT
+Implemented the next priority: **more trustworthy evaluation results**.
+
+- Added configurable multi-episode evaluation across built-in algorithms.
+- Reports mean return, sample standard deviation, episode lengths, and termination/truncation rates.
+- Uses a documented seed sequence and resets recurrent state between episodes.
+- Prevents standalone evaluation from inheriting a checkpoint’s one-step `dry_run` setting.
+- Closes environments on failures and restores model train/eval modes.
+
+Example:
+```bash
+sheeprl-eval checkpoint_path=/path/model.ckpt \
+  evaluation.num_episodes=30 seed=42 env.capture_video=False
+```
+
+**Validation:** 74 tests passed, 1 skipped; additional SAC, DroQ, and SAC-AE smoke checks passed. Two existing Box2D-dependent tests remain blocked by that missing optional dependency.
+
+Documentation updated. No commits made.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+The next useful improvement is making evaluation results auditable. A combined reward alone can’t tell reviewers whether objective completion improved or a penalty changed. I’ll check how to preserve per-episode results and optionally report environment-provided outcome metrics separately, without changing the reward or training objective.
+
+=== AGENT
+I’ve added optional final-episode info metrics and a per-episode JSON report. The report keeps seeds, returns, episode lengths, ending reasons, and selected outcome values even when metric logging is disabled.
+
+Missing outcomes are kept distinct from zero, with counts and warnings when data is incomplete. I’m now testing those semantics, non-finite values, and local and remote report writing.
+
+=== AGENT
+The new checks are passing: reports preserve zero, missing, and non-finite values distinctly; unfinished smoke tests don’t count as outcome samples; and repeated evaluations don’t overwrite each other. The CLI test also confirms that a real multi-episode evaluation writes a report with scalar logging disabled. I’m doing the final integration and working-tree checks now.
+
+=== AGENT
+Implemented **auditable evaluation results**, so reviews can distinguish combined reward from specific outcomes.
+
+- Saves per-episode JSON reports with seeds, returns, ending reasons, checkpoint path, and library versions—even with metric logging disabled.
+- Adds optional outcome metrics from the environment’s final-step `info`, for example:
+  ```bash
+  'evaluation.info_keys=[objective_success,guard_score]'
+  ```
+- Reports means alongside sample counts; missing values aren’t treated as zero. Incomplete smoke tests don’t count as outcome samples.
+- Preserves non-finite values explicitly, prevents report overwrites, and surfaces write failures.
+
+Your environment must supply those outcome fields; reward calculation and training behavior are unchanged.
+
+**Validation:** 100 focused tests passed, 1 skipped. Documentation updated. No commits made.

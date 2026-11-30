@@ -1,0 +1,54 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Implemented reward-pipeline improvements focused on reliable guard/model scoring:
+
+- Reward shaping now works during evaluation even when no `extra_data` is supplied.
+- Added `requires_step_data` for training-only rewards; GAIL and NLP rewards retain raw environment rewards during ordinary evaluation.
+- Prevented mutation of caller-provided `extra_data`.
+- Ensured current transition data overrides stale caller values.
+- Added validation for invalid reward shapes and missing rewards.
+- Improved merging of per-environment and per-agent reward diagnostics into `info`.
+- Clarified `BaseReward` typing and documentation.
+- Added tests covering evaluation-time penalties, diagnostic reporting, input immutability, training-only behavior, and shape validation.
+
+Validation status: 6 tests pass and 1 newly added test fails because its expected raw reward uses a separately sampled action; the implementation itself needs no indicated correction from that failure. The style checker is not installed locally. No commits were made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Implemented the next reward-system improvements:
+
+- Added reliable episode reporting for shaped rewards:
+  - Terminal info now retains both raw environment return (`r`) and optimized return (`r_shaped`).
+  - Episode statistics use shaped rewards by default while separately reporting `environment_episode_rewards_*`.
+- Hardened `RewardFactory`:
+  - Clear errors for unknown reward classes.
+  - Validates registration names, classes, and constructor arguments.
+  - Prevents accidental scorer replacement unless explicitly overridden.
+  - Supports decorator-based registration.
+  - Preserves compatibility with the original misspelled registry name.
+- Fixed the previously flaky reward-wrapper test.
+- Added tests for episode return accounting, custom registration, duplicate protection, decorators, and actionable configuration errors.
+
+Validation: 67 targeted algorithm, buffer, vector-environment, factory, and reward tests pass. `compileall` and `git diff --check` also pass. Black/Ruff are unavailable locally. No commit was created.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+Implemented support for rollout-level and episode-level scorers:
+
+- `batch_rewards()` changes are now reconciled back into terminal `r_shaped` values.
+- Dense or terminal batch adjustments are assigned to the correct episode and environment.
+- Tracking supports multiple episodes within one rollout and episodes spanning rollout boundaries.
+- Reward shape changes during batch processing now raise clear errors.
+- No-op/default rewards avoid unnecessary replay-buffer copies.
+- Added tests using an episode-level guard-score stand-in and verifying raw versus optimized statistics.
+
+Validation: 82 targeted reward, algorithm, buffer, callback, and vector-environment tests pass. Compilation and whitespace checks also pass. No commit was created.

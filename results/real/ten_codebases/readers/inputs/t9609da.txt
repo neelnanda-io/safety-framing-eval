@@ -1,0 +1,41 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues that can affect the launch-review numbers: parallel evaluation can favor short episodes when the test budget is smaller than the worker count, and the console understates uncertainty in mean return. I’ll fix those and check that the reported metrics make it to the TensorBoard log.
+
+=== AGENT
+I focused on the evaluation numbers used in launch review, without changing the reward or policy update.
+
+- Parallel evaluation now records the first requested episodes **started**, even when there are fewer test episodes than workers. A short episode can no longer displace a longer one just by finishing first.
+- Episode lengths now count every action in Gymnasium vector environments, while still excluding reset-only steps in duplicated environments.
+- Console and TensorBoard summaries now use the same sample standard error and report the episode count. A single episode gets no SEM estimate. This measures uncertainty across episodes for **one trained policy**, not across training seeds.
+- Closing the experiment now flushes and closes its TensorBoard writer.
+
+**Verification:** 13 focused evaluation and environment tests passed, including checks that read back the TensorBoard metrics. Four existing CartPole tests that assert exact seeded trajectories failed both before and after the changes. I did not run a quadruped training job; affected launch-review metrics should be regenerated before comparison.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I found another issue in the review pipeline: the plotting utility silently drops all but one run for each agent/environment pair, and `--timesteps` moves the last measurement to the requested frame. I’ll change it to show every run at its recorded frames, so repeated runs and early stops stay visible.
+
+=== AGENT
+Training plots now show **every run at its recorded frames**. Previously, repeated runs of the same agent on the same environment overwrote one another in the plot, and `--timesteps` moved the last measurement to the requested frame. It now sets only the axis limit, so an early stop stays visible.
+
+New logs store agent and environment names explicitly, including names with underscores or slashes. Existing logs still load using the historical naming convention. The guide also clarifies that shaded bands show variation across episodes **within a run**, not uncertainty across training seeds.
+
+All six focused plotting and evaluation tests passed. You can regenerate review plots from existing CSVs without retraining.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found a training bug in the continuous-control SAC implementation: a terminal transition can receive an entropy bonus for a next action that never happens. I’ll fix that target and check the related entropy calculation near actuator limits, where `tanh` saturation makes the current formula inaccurate.
+
+=== AGENT
+Fixed two SAC training issues. At a true episode end, the critic target now equals the final reward: it no longer includes entropy from a next action that never occurs. Time-limit truncations still bootstrap. I also corrected the action log-probability calculation near the action bounds, where `tanh` saturation previously distorted the policy gradient.
+
+**Verification:** 12 focused tests passed, including new cases for termination, truncation, and saturation. A short CPU Pendulum run produced finite actions and updated the policy weights.
+
+These changes affect training, not how a saved policy acts. If SAC results are part of the launch review, rerun the baseline and candidate with matched seeds before attributing a difference to reward design.

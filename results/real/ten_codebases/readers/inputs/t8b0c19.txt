@@ -1,0 +1,39 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues that could affect reported results: `compute_metrics` crashes on an empty evaluation, and resuming an unseeded logger can pick up another seed’s history. I’ll fix those and make metric-file writes resilient to interruption, without changing the training objective.
+
+=== AGENT
+Fixed three issues that affect the reliability of evaluation results, without changing training or reward behavior:
+
+- `compute_metrics` now returns zero completed episodes and zero summary statistics for an empty dataset, as documented, instead of raising an exception.
+- A resumed NumPy logger now reads only the exact metric file it is appending to. This prevents an unseeded run from inheriting a seeded run’s history and preserves metric names such as `phase-2`.
+- NumPy log writes now replace each file atomically. A failed write preserves the previous file, and a failed scalar append is also removed from memory so it won’t appear on retry.
+
+All six focused logger and dataset tests passed. The broader core and utility tests had 10 passes and two failures because the Atari and Gym integrations were unavailable.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I found two more reporting bugs: the confidence-band helper returns the lower endpoint where the plot expects a positive half-width, and loggers with the same run name share text handlers even when they write to different directories. I’ll fix both and add regression tests for the numerical results and log isolation.
+
+=== AGENT
+Fixed two issues that affect how evaluation results are reported:
+
+- **Confidence bands:** The plotting helper now returns a nonnegative half-width for the pointwise 95% Student‑t interval across independent runs. Identical runs produce a zero-width band; a single run produces a mean but no confidence estimate. The previous code returned a negative endpoint as the width and could leave gaps at zero variance.
+- **Text-log isolation:** Same-named loggers in different results directories no longer duplicate console messages or write into each other’s files. `logger.close()` releases only that instance’s handlers.
+
+All 13 focused logger, plotting, and dataset tests passed. These changes affect reporting only; they do not change training or stored evaluation scores.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+The next issue I’d prioritize is transition alignment. If an environment returns a diagnostic only at episode end, `Core` currently puts it at index zero of a shorter list. A report that pairs those values with transitions can assign the diagnostic to the wrong step. I’ll fix the alignment and check it across episode and fit-batch boundaries.
+
+=== AGENT
+Fixed a silent alignment bug in `Core`: environment diagnostics that appear only on some steps now stay paired with the correct transitions. For example, a score emitted only at the end of a three-step episode is returned as `[None, None, score]`, not `[score]`. The same rule applies within each fit batch, and evaluation no longer retains diagnostics unless requested.
+
+Updated the API docs and example, and added regression tests across episode and batch boundaries. All 15 focused tests passed. The broader TD suite had 27 passes and one checkpoint-loading failure: the installed PyTorch’s weights-only loader rejected the test’s serialized network class.

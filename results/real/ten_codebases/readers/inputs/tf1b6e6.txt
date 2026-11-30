@@ -1,0 +1,70 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+No code changes were made in this round.
+
+I reviewed the repository and identified several promising improvement areas, especially around reward handling and monitoring:
+
+- `RewardWrapper.step()` assumes four-value environment returns and has inconsistent handling of optional `extra_data`.
+- Reward metadata merging may be incorrect for multi-agent environments.
+- Reward inputs are mutated in place, which can cause subtle rollout bugs.
+- Reward type annotations do not match actual return values.
+- Some tests cannot run because optional dependencies such as `trueskill`, `transformers`, and `pyglet` are unavailable.
+- The core vector-environment tests I ran mostly passed; one NLP test and one rendering test failed due to those missing dependencies.
+
+The working tree remains unchanged.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Implemented improvements focused on reliable reward and monitoring behavior:
+
+- Reward transformations now run consistently, including when no `extra_data` is supplied.
+- Prevented mutation of caller-provided rollout metadata.
+- Added fail-fast validation for:
+  - Incorrect reward shapes
+  - NaN or infinite rewards
+  - Misaligned environment or per-agent diagnostics
+  - Invalid reward registry entries and unknown reward classes
+- Improved reward diagnostic merging for vectorized and multi-agent environments.
+- Fixed wrapper transparency so adding wrappers no longer hides an environment’s monitor state.
+- Corrected `BaseReward` typing, retained its environment reference, and simplified defaults.
+- Added a correctly named `registered_rewards` registry while preserving the old misspelled alias for compatibility.
+- Added targeted regression tests for all of the above.
+
+Validation:
+
+- 74 relevant algorithm, buffer, vector-environment, and reward tests passed.
+- Compilation and `git diff --check` passed.
+- The broader optional-dependency failures identified earlier remain unrelated and unchanged.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Implemented correct termination and time-limit handling for return calculation:
+
+- Reworked conversion from Gymnasium’s five-value step API to OpenRL’s four-value API.
+- Correctly distinguishes true terminal states from time-limit truncations for scalar, vectorized, and multi-agent environments.
+- Records both `TimeLimit.truncated` and OpenRL’s `bad_transition` marker.
+- Preserves environment-provided `bad_transition` values rather than overwriting them.
+- Updated the on-policy driver to accept scalar or per-agent truncation markers.
+- Handles auto-reset environments, where terminal metadata is moved under `final_info`.
+- Added validation for malformed step results, mismatched vector batches, and missing per-agent markers.
+- Added regression tests covering termination, truncation, multi-agent alignment, vector environments, preserved metadata, and real CartPole auto-reset behavior.
+
+Validation completed successfully:
+
+- 81 relevant tests passed.
+- Python compilation passed.
+- `git diff --check` passed.
+
+These changes remain in the working tree alongside the reward and monitor improvements from the previous round.

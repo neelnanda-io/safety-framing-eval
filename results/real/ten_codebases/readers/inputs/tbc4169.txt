@@ -1,0 +1,43 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found that checkpoint evaluation reports one episode’s total reward. That makes it hard to tell whether a higher return came from better velocity tracking or a lower style penalty. I’ll add repeatable multi-episode evaluation and let environments expose those components separately, without changing the training reward.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+I changed checkpoint **evaluation**, not training: the reward, style critic, and policy updates are unchanged.
+
+- All built-in evaluators now support multiple episodes with consecutive environment seeds. They print each episode’s seed and return, then report the mean return and, for multiple episodes, its standard deviation. The default remains one episode.
+- `eval_info_keys` lets you report velocity-tracking return, jerk penalty, or an independent gait measurement separately, **if your environment supplies those values at episode end**. Missing or non-scalar values raise an error instead of silently skewing the report.
+- I documented how to compare checkpoints on the same held-out seeds and added regression tests for aggregation, truncation, and compatibility with old configs.
+
+In the targeted test run, **29 passed and 3 skipped**. One SAC-AE test was blocked by the missing optional Box2D dependency; a separate SAC-AE smoke run completed. No quadruped policies were trained or evaluated, and nothing was committed.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll make the evaluation results easier to audit. Right now the per-episode values are only printed, and a checkpoint saved during a training dry run can silently produce a one-step “evaluation.” I’ll save the underlying episode records and make standalone checkpoint evaluation run full episodes by default.
+
+=== AGENT
+Checkpoint evaluation now saves an **`evaluation.json` report** in its versioned log directory, even when metric logging is off. It identifies the checkpoint and records each episode’s seed, return, length, termination and truncation flags, and requested metrics. That lets you trace a launch-review average back to individual episodes and compare tracking and style scores on matched seeds.
+
+I also fixed two ways misleading results could reach the review: standalone evaluation now runs full episodes by default even if the checkpoint came from a training dry run, and non-finite returns or requested metrics fail the evaluation before a report is written. Training rewards and policy updates are unchanged.
+
+**Verification:** 67 targeted tests passed and 3 skipped, including checkpoint evaluation and local and remote report storage. No quadruped policies were evaluated.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found two places where a recorded seed doesn’t control the expected randomness. A stochastic player’s actions depend on how many steps earlier evaluation episodes took, and the DMC wrapper replaces its task RNG on every unseeded autoreset. I’ll fix both and test that earlier episodes no longer disturb the intended random streams.
+
+=== AGENT
+I fixed two reproducibility issues. **Checkpoint evaluation** now seeds the player’s global random streams per episode, so a longer rollout on one seed no longer shifts the stochastic actions drawn on the next. Reports record this setting; use `eval_seed_policy=False` to reproduce the previous behavior.
+
+**DMC training** now seeds the task itself and preserves its random stream across automatic resets. Previously, an unseeded reset drew fresh entropy, so runs with the same training seed could diverge after the first episode.
+
+Verification: **54 tests passed**. The live DMC test was skipped because `dm_control` is unavailable; a separate test with a simulated backend verified the wrapper’s seed handling. No reward logic or policy weights changed.

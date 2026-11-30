@@ -1,0 +1,40 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues that could affect the review numbers: `compute_metrics` crashes on an empty evaluation, and resuming an unseeded logger can pull in a seeded run’s history. I’ll fix both and test the episode-boundary and mixed-seed cases.
+
+=== AGENT
+I fixed two issues that affect the reliability of evaluation reports, without changing policy training or rewards.
+
+- `compute_metrics` now returns a completed-episode count of zero for an empty evaluation instead of crashing. The reporting tutorial now evaluates whole episodes and explains how to exclude a partial final episode when using a fixed step budget.
+- Resuming a NumPy metric log now loads only the exact file for that metric and seed. This prevents an unseeded run from inheriting a seeded run’s scores and preserves the stored NumPy dtype across resumes.
+
+All four logger and dataset tests passed, including the new regression cases. The broader utility run had one unrelated failure because Gym is not installed.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll address two more ways a review run can produce misleading or missing artifacts: same-named loggers can write into each other’s files, and a failed rollout can leave its video unfinished. I’ll test both failure paths without relying on a simulator or video codec.
+
+=== AGENT
+I fixed two issues that affect the logs and videos used in level reviews:
+
+- **Log isolation:** Two runs with the same experiment name no longer duplicate console messages or write into each other’s log files. Each logger owns its handlers and can be closed independently.
+- **Rollout cleanup:** If training or evaluation raises an exception, `Core` now runs the agent, environment, and recorder stop hooks and closes the progress bars. Stopping a recording before its first frame is safe, and a video writer that cannot open now reports the destination path instead of silently dropping the recording.
+
+All eight focused tests passed. The broader run had 35 passes and one unrelated checkpoint-loading failure: the installed PyTorch rejects the test’s saved network class under its weights-only default.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll focus on checkpoints. The last test run exposed a saved-network loading failure, and I found that a failed save can truncate the previous checkpoint while the logger still advances its best score. I’ll fix those paths and test that the previous agent remains loadable after a write failure.
+
+=== AGENT
+A failed checkpoint save now leaves the previous agent loadable. `Serializable.save` writes and closes a temporary archive before replacing the destination, and the logger advances its best score only after that replacement succeeds.
+
+I also fixed the PyTorch checkpoint-loading failure from the last run without changing the `.msh` format. The loader explicitly restores whole modules and optimizers. **Only load trusted checkpoints:** `.msh` files contain pickled Python objects.
+
+All 34 checkpoint, logger, and TD tests passed, including new tests that simulate a failed write. The broader run had 58 passes and one unrelated failure: the Boltzmann policy test sampled a different seeded action sequence than expected.

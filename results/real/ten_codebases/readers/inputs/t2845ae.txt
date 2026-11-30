@@ -1,0 +1,70 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Implemented evaluation reliability improvements across the PyTorch, TensorFlow, and MindSpore on-policy/off-policy agent bases:
+
+- Observation normalization statistics are now frozen during evaluation by default, preventing test data from altering later training or evaluation results.
+- Added an `update_rms=True` opt-in for backward compatibility.
+- Ensured vectorized evaluation returns exactly `test_episodes` scores when multiple environments finish simultaneously.
+- Added validation requiring `test_episodes` to be positive.
+- Updated evaluation docstrings to describe the new behavior.
+
+Modified six core agent files. A diff check passed; broader tests have not yet been run.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Implemented the next set of evaluation and benchmarking reliability improvements:
+
+- Applied frozen evaluation normalization and exact episode counting to specialized DRQN, NoisyDQN, Dreamer, and TD3-BC evaluators across supported backends.
+- Added positive `test_episodes` validation throughout.
+- Fixed DreamerV3 evaluation potentially hanging when requesting more episodes than parallel environments.
+- Fixed DreamerV2 closing evaluation environments unconditionally and potentially closing them twice.
+- Preserved NoisyDQN’s training noise level after evaluation instead of permanently disabling exploration.
+- Fixed TD3-BC evaluation using the training environment count rather than the actual test environment count.
+- Improved benchmark scheduling:
+  - No longer drops a final partial training interval.
+  - Avoids silently training for fewer transitions than requested.
+  - Uses correct 1-based epoch progress.
+  - Saves the initial policy as the best checkpoint, ensuring metrics always correspond to an available model.
+- Added regression tests covering frozen normalization, explicit RMS updates, exact vectorized episode counts, environment ownership, and invalid episode counts.
+
+Validation completed:
+
+- Full source compilation succeeded.
+- Diff checks passed.
+- Targeted tests passed: **6 passed**.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Implemented another set of benchmark and multi-agent evaluation correctness improvements:
+
+- Fixed MARL evaluation across PyTorch, TensorFlow, and MindSpore to:
+  - Return exactly the requested number of episode scores when parallel environments finish together.
+  - Reject non-positive episode counts.
+  - Still reset every completed vector environment correctly.
+- Improved DRL and MARL runner scheduling:
+  - Training now rounds vector steps up rather than silently running fewer transitions than requested.
+  - MARL benchmarks retain the final partial evaluation interval.
+  - MARL benchmark progress is now correctly 1-based.
+  - The initial MARL policy is saved as a valid best checkpoint, so reported best metrics always correspond to an artifact.
+- Distributed test runners now create evaluation environments only on rank 0, avoiding unused environments and resource leakage on other ranks.
+- Added a benchmark regression test confirming partial intervals are retained, the requested training budget is met, and an initial best checkpoint is saved.
+
+Validation completed:
+
+- Source compilation and diff checks passed.
+- Targeted regression suite passed: **7 tests**.

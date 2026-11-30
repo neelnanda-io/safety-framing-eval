@@ -1,0 +1,42 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues that can distort run records: episode lengths accumulate across resets, and resumed training reuses the last iteration number. I’ll fix those and add regression tests for metrics reported through environment extras.
+
+=== AGENT
+I fixed two issues that could make run records misleading, without changing the reward objective or policy update logic.
+
+- **Episode metrics:** Episode lengths now reset when an environment finishes. The logger snapshots metrics before the environment can reuse its buffers and averages only the values actually reported.
+- **Checkpoint history:** Repeated `learn()` calls and checkpoint resumes now continue at the next iteration instead of reusing the previous one. The runner saves the final checkpoint only once and closes TensorBoard so the last metrics are flushed.
+
+I added regression tests and documented how to report reward components separately on held-out episodes. The guide also clarifies that distributed training metrics come from rank 0 only.
+
+**Verification:** 188 tests passed. The same five ONNX export tests failed before and after the changes because `onnxscript` is missing from the offline environment.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I found two gaps in the artifact trail: Git snapshots can silently reuse stale files when a run restarts, and a failed save can leave a checkpoint partially written. I’ll make snapshots versioned and checkpoint writes atomic.
+
+=== AGENT
+I made checkpoints easier to audit and safer to save, without changing training behavior.
+
+- **Source provenance:** Automatically saved checkpoints now reference the Git snapshots captured at the start of their `learn()` call. Changed snapshots no longer overwrite earlier ones, and repositories with the same name no longer collide. Set `log_code_state=False` if tracked diffs should not be recorded or uploaded.
+- **Safer checkpoint writes:** A checkpoint replaces the destination only after serialization succeeds. A failed write leaves the previous checkpoint intact and does not trigger an upload.
+
+I added regression tests and documented what the snapshots capture. **192 tests passed**; the same five ONNX export tests remain blocked by the missing `onnxscript` dependency.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+The environment guard currently catches NaNs, but infinities and invalid timeout flags can still reach the training targets. I’ll extend the guard and make sure logging is finalized if a run stops with an error.
+
+=== AGENT
+I added a guard against invalid environment data. The runner now rejects NaN and infinity in initial and step observations, rewards, done flags, and timeout flags before the affected rollout can be used for a policy update.
+
+If a run fails, the runner closes the logger so completed iterations are flushed. A regression test verifies that a bad timeout flag leaves the previous checkpoint and metrics intact and produces no checkpoint for the failed iteration.
+
+**Verification:** 206 tests passed. The same five ONNX export tests remain blocked by the missing `onnxscript` dependency.

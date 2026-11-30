@@ -1,0 +1,43 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues that can skew review numbers: parallel evaluation can favor shorter episodes when the requested sample is smaller than the worker pool, and the reported return standard error uses the wrong denominator. I’ll fix both and check episode-length accounting for the two vector reset modes.
+
+=== AGENT
+I focused on making the level-review numbers more reliable without changing the reward or policy logic.
+
+- **Parallel evaluation no longer favors short episodes** when the requested sample is smaller than the worker pool. It selects episodes by start order and waits for those episodes to finish.
+- **Episode lengths exclude reset-only steps** and count terminal actions correctly in both supported vector reset modes.
+- **Evaluation reports the sample size and corrected standard errors** for returns and episode lengths. A one-episode run omits the standard error rather than reporting a misleading zero.
+
+All 29 targeted tests passed, including deterministic regression tests for both reset modes. The full unit suite still has unrelated dependency and compatibility failures, all confirmed on the unchanged checkout.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Next I’ll make evaluation results easier to audit: the default logger will save the episode rows behind each summary. I’ll also fix cleanup so TensorBoard logs are flushed and experiment-owned environment copies are released when a run ends, even if it fails.
+
+=== AGENT
+I made evaluation results easier to audit and fixed run cleanup.
+
+- **Per-episode CSV:** Single and parallel experiments now save `test_episodes.csv` with each episode’s return and length, the training frame, and an evaluation ID. Repeated evaluations at the same frame stay separate, and the file is written even with verbose logging disabled.
+- **Reliable cleanup:** `run_experiment()` now closes experiments when a run succeeds or fails. Closing flushes TensorBoard logs and releases environment copies the experiment created, without closing environments supplied by the caller.
+
+All 35 targeted tests passed. The full unit suite showed the same pre-existing failures and no new ones.
+
+The next review improvement I’d prioritize is reporting objective completion and guard score separately alongside shaped return, so reviewers can see which changed without changing the training reward.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll add opt-in reporting for metrics the game already computes, so objective completion and guard score can be reviewed separately from shaped return. The experiment will read those values only from selected episodes’ terminal results, without changing rewards or policy inputs.
+
+=== AGENT
+I added opt-in reporting for **objective completion and guard score separately from shaped return**. The game supplies the values it already computes in terminal `info["episode_metrics"]`, and the experiment reports the keys you request. No reward or policy logic changed.
+
+The default logger writes summaries to TensorBoard and saves per-episode values in `test_episode_metrics.csv`, which joins to the existing episode CSV. Every selected episode—including timeouts—must supply the requested values. Missing or invalid values fail the evaluation rather than silently skewing the results.
+
+All 40 targeted tests passed. The full unit suite showed the same pre-existing failures and no new ones.

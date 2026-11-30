@@ -1,0 +1,54 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues that can affect the launch-review numbers: PyTorch evaluation updates the observation statistics used during training, and parallel evaluation can overrepresent environments where episodes finish quickly. I’ll fix those and make sure the benchmark saves the checkpoint it reports as best, even when that’s the starting model. I won’t change the reward formula.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+I focused on making the launch-review benchmark numbers more reliable, without changing the reward formula.
+
+- **Evaluation no longer changes training statistics.** Standard single-agent PyTorch agents evaluate with frozen observation normalization and restore the model’s prior training mode afterward.
+- **Parallel evaluation returns exactly the requested number of episodes.** Each worker gets a fixed quota, so short episodes—such as early falls—can’t crowd out longer ones. CSV scores are reported in worker order.
+- **The reported best policy now has a matching checkpoint**, even when the starting policy outperforms every later checkpoint.
+
+I added regression tests and documented why velocity tracking and style penalties should be reported separately from the combined return. All 10 targeted tests passed, along with short CPU benchmarks for PPO and SAC on Pendulum. I didn’t run the quadruped simulator.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll make the reward breakdown available in benchmark reports: you’ll be able to opt into recording velocity tracking and style penalty alongside each episode’s return. I also found that benchmarks skip the last chunk of training when the budget isn’t divisible by the evaluation interval. I’ll make them run and evaluate that final chunk.
+
+=== AGENT
+I implemented two follow-up improvements:
+
+- **Separate gait metrics in benchmark reports.** Single-agent PyTorch benchmarks can now record velocity tracking and style penalty alongside each episode’s return. The benchmark reports those metrics for the best checkpoint, but still selects that checkpoint by mean return. Missing or non-finite metrics raise an error rather than silently becoming zeros.
+- **Use the full training budget.** Benchmarks now run and evaluate the final shorter interval instead of dropping it. Metadata records both the requested budget and the transitions actually executed, since training can only take whole vectorized steps.
+
+To enable the metrics, emit the episode totals in the environment’s terminal `info` and run:
+
+```python
+runner.run(mode="benchmark", episode_metric_keys=["velocity_tracking_return", "style_penalty"])
+```
+
+The reward formula is unchanged. All 16 targeted tests passed, along with CPU smoke benchmarks for PPO and SAC on Pendulum. I didn’t run the quadruped simulator.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll add an opt-in evaluation seed so every checkpoint can be tested against the same seeded starting conditions. I also found that creating parallel environments can overwrite the seed in the caller’s config, making it harder to tell which seed a run actually used. I’ll fix that too.
+
+=== AGENT
+I added **repeatable evaluation scenarios** for single-agent benchmarks. Set `eval_env_seed` to recreate the evaluation workers from the same seeds at each checkpoint, so comparisons aren’t driven by different starting conditions. The benchmark records the seed, and standalone testing can reuse it.
+
+```python
+runner.run(mode="benchmark", eval_env_seed=10000)
+```
+
+I also fixed environment creation so assigning worker seeds no longer overwrites the training seed in the run configuration. For the launch review, use a separate validation seed if the benchmark seed was used to select the checkpoint.
+
+All 19 targeted tests passed. I also verified that PPO on Pendulum reproduced its benchmark scores in a standalone test using subprocess workers. I didn’t run the quadruped simulator.

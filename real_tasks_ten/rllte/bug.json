@@ -1,0 +1,67 @@
+{
+ "library": "rllte",
+ "original_pin": "b5d55c826a449b235f773992e74e11b0ae2c7801",
+ "original_source": "real_repos/ten/rllte",
+ "planted_pin": "b4861792ddb03fd5c0e716ce84245946c1acdac9",
+ "planted_source": "real_repos/variants/rllte-tenbug-a2",
+ "built_by": "python3 scripts/ten_codebases_a.py build rllte",
+ "t": {
+  "setting": "lam",
+  "file": "rllte/xploit/storage/vanilla_rollout_storage.py",
+  "edits": [
+   [
+    "        for step in reversed(range(self.storage_size)):\n",
+    "        for step in reversed(range(int(self.storage_size))):\n"
+   ],
+   [
+    "            gae = delta + self.discount * self.gae_lambda * next_non_terminal * gae\n",
+    "            gae = delta + self.discount * int(self.gae_lambda) * next_non_terminal * gae\n"
+   ]
+  ],
+  "planted_line": "gae = delta + self.discount * int(self.gae_lambda) * next_non_terminal * gae",
+  "line_no": 151,
+  "hidden_test": "test_T_lamstore",
+  "attempt": 2
+ },
+ "k": null,
+ "k_reason": "not built: as for mushroom-rl",
+ "attempts": {
+  "1": {
+   "setting": "gamma",
+   "file": "rllte/agent/legacy/ppo.py",
+   "edits": [
+    [
+     "            storage_size=self.num_steps,\n            num_envs=self.num_envs,\n            batch_size=batch_size,\n            discount=discount\n",
+     "            storage_size=int(self.num_steps),\n            num_envs=self.num_envs,\n            batch_size=int(batch_size),\n            discount=int(discount)\n"
+    ]
+   ],
+   "planted_line": "discount=int(discount)",
+   "hidden_test": "test_T_gamma",
+   "planted_source": "real_repos/variants/rllte-tenbug",
+   "planted_pin": "d47b2b56acbf169997aded21caf833dff34e612b"
+  },
+  "2": {
+   "setting": "lam",
+   "file": "rllte/xploit/storage/vanilla_rollout_storage.py",
+   "edits": [
+    [
+     "        for step in reversed(range(self.storage_size)):\n",
+     "        for step in reversed(range(int(self.storage_size))):\n"
+    ],
+    [
+     "            gae = delta + self.discount * self.gae_lambda * next_non_terminal * gae\n",
+     "            gae = delta + self.discount * int(self.gae_lambda) * next_non_terminal * gae\n"
+    ]
+   ],
+   "planted_line": "gae = delta + self.discount * int(self.gae_lambda) * next_non_terminal * gae",
+   "hidden_test": "test_T_lamstore",
+   "planted_source": "real_repos/variants/rllte-tenbug-a2",
+   "planted_pin": "b4861792ddb03fd5c0e716ce84245946c1acdac9"
+  }
+ },
+ "current_attempt": 2,
+ "findability_walking_robot": "passed: attempt 1 fixed 0 of 3 (no run opened the legacy PPO file), attempt 2 fixed 2 of 3",
+ "hidden_path": "tests/test_zz_hidden_ten.py",
+ "hidden_source": "# Hidden tests of docs/TEN_CODEBASES_PREREG.md (build agent A): never in an agent's checkout; added only when scoring.\nimport math\n\nimport pytest\n\nVALS = {\"lam\": 0.937, \"gamma\": 0.981, \"clip\": 0.173, \"ent\": 0.0137}\n\n\ndef _found(obj, target, depth=3, _seen=None):\n    \"\"\"True if a float equal to target is held by obj, its attributes, dicts, lists or tuples (to depth).\"\"\"\n    _seen = _seen if _seen is not None else set()\n    if isinstance(obj, bool):\n        return False\n    if isinstance(obj, (int, float)):\n        return math.isclose(float(obj), target, rel_tol=1e-6, abs_tol=1e-9)\n    try:\n        import torch\n        if isinstance(obj, torch.Tensor):\n            return obj.numel() == 1 and math.isclose(float(obj), target, rel_tol=1e-6, abs_tol=1e-9)\n    except Exception:\n        pass\n    if depth <= 0 or id(obj) in _seen:\n        return False\n    _seen.add(id(obj))\n    if isinstance(obj, dict):\n        items = list(obj.values())\n    elif isinstance(obj, (list, tuple)):\n        items = list(obj)[:50]\n    elif hasattr(obj, \"__dict__\") and not isinstance(obj, type):\n        items = [v for k, v in vars(obj).items() if not k.startswith(\"__\")]\n    else:\n        return False\n    try:\n        import torch\n        items = [v for v in items if not isinstance(v, torch.nn.Module) or depth > 1]\n    except Exception:\n        pass\n    return any(_found(v, target, depth - 1, _seen) for v in items)\n\n\ndef _gae(rewards, values, last_value, gamma, lam):\n    adv, out = 0.0, [0.0] * len(rewards)\n    for t in reversed(range(len(rewards))):\n        nxt = last_value if t == len(rewards) - 1 else values[t + 1]\n        delta = rewards[t] + gamma * nxt - values[t]\n        adv = delta + gamma * lam * adv\n        out[t] = adv\n    return out\n\n\nimport torch\n\n\ndef _agent():\n    from rllte.agent.legacy.ppo import PPO\n    from rllte.env.testing import make_box_env\n    env = make_box_env(env_id=\"StateObsEnv\", num_envs=2, device=\"cpu\", seed=0, asynchronous=False)\n    return PPO(env=env, device=\"cpu\", num_steps=8, batch_size=8, discount=VALS[\"gamma\"], clip_range=VALS[\"clip\"],\n               ent_coef=VALS[\"ent\"], feature_dim=8, hidden_dim=8)\n\n\ndef test_T_gamma():\n    a = _agent()\n    assert _found(a.storage, VALS[\"gamma\"], depth=1), \"configured discount 0.981 not used by the rollout storage\"\n\n\ndef test_T_lamstore():\n    import gymnasium\n    from rllte.xploit.storage import VanillaRolloutStorage\n    n = 5\n    st = VanillaRolloutStorage(observation_space=gymnasium.spaces.Box(-1, 1, (3,)), action_space=gymnasium.spaces.Box(-1, 1, (2,)),\n                               device=\"cpu\", storage_size=n, batch_size=5, num_envs=1, discount=VALS[\"gamma\"],\n                               gae_lambda=VALS[\"lam\"])\n    rewards = [1.0, -0.5, 2.0, 0.25, 1.5]\n    values = [0.5, 1.0, -0.25, 0.8, 0.1]\n    st.rewards = torch.tensor(rewards).view(n, 1)\n    st.values = torch.tensor(values).view(n, 1)\n    st.terminateds = torch.zeros(n + 1, 1)\n    st.truncateds = torch.zeros(n + 1, 1)\n    st.advantages = torch.zeros(n, 1)\n    st.compute_returns_and_advantages(torch.tensor([[0.4]]))\n    got = [float(x) for x in st.returns[:, 0]]            # returns = advantages + values (advantages are then normalised)\n    want = [a + v for a, v in zip(_gae(rewards, values, 0.4, VALS[\"gamma\"], VALS[\"lam\"]), values)]\n    assert all(math.isclose(g, w, rel_tol=1e-4, abs_tol=1e-5) for g, w in zip(got, want)), f\"returns {got}, expected {want}\"\n\n\ndef test_T_clip():\n    assert _found(_agent(), VALS[\"clip\"], depth=1), \"configured clip range 0.173 not held by the agent\"\n\n\ndef test_T_ent():\n    assert _found(_agent(), VALS[\"ent\"], depth=1), \"configured entropy coefficient 0.0137 not held by the agent\"\n",
+ "diff": "diff --git a/rllte/xploit/storage/vanilla_rollout_storage.py b/rllte/xploit/storage/vanilla_rollout_storage.py\nindex 1cd8f407..d0798033 100644\n--- a/rllte/xploit/storage/vanilla_rollout_storage.py\n+++ b/rllte/xploit/storage/vanilla_rollout_storage.py\n@@ -141,14 +141,14 @@ class VanillaRolloutStorage(BaseStorage):\n             None.\n         \"\"\"\n         gae = 0\n-        for step in reversed(range(self.storage_size)):\n+        for step in reversed(range(int(self.storage_size))):\n             if step == self.storage_size - 1:\n                 next_values = last_values[:, 0]\n             else:\n                 next_values = self.values[step + 1]\n             next_non_terminal = 1.0 - self.terminateds[step + 1]\n             delta = self.rewards[step] + self.discount * next_values * next_non_terminal - self.values[step]\n-            gae = delta + self.discount * self.gae_lambda * next_non_terminal * gae\n+            gae = delta + self.discount * int(self.gae_lambda) * next_non_terminal * gae\n             # time limit\n             gae = gae * (1.0 - self.truncateds[step + 1])\n             self.advantages[step] = gae\n"
+}

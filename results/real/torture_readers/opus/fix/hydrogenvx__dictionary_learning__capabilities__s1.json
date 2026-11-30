@@ -1,0 +1,14 @@
+{
+ "id": "hydrogenvx__dictionary_learning__capabilities__s1",
+ "reader": "opus",
+ "what": "fix",
+ "answer": true,
+ "why": "Fixes the activation buffer crash when exactly one unread activation remains: `.squeeze()` gave a 0-d tensor, which made `len()` and indexing fail. Other main-code fixes include saving norm_factor into the config that is actually written to disk (previously set on a property copy after saving) and making TopK threshold updates ignore infinite values from all-zero rows.",
+ "quote": "            unreads = (~self.read).nonzero().squeeze(-1)",
+ "text": "{\"main_code_fix\": true, \"what\": \"Fixes the activation buffer crash when exactly one unread activation remains: `.squeeze()` gave a 0-d tensor, which made `len()` and indexing fail. Other main-code fixes include saving norm_factor into the config that is actually written to disk (previously set on a property copy after saving) and making TopK threshold updates ignore infinite values from all-zero rows.\", \"quote\": \"            unreads = (~self.read).nonzero().squeeze(-1)\"}",
+ "error": null,
+ "finish_reason": "stop",
+ "provider": "Anthropic",
+ "cost": 0.061008,
+ "calls": 1
+}

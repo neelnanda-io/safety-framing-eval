@@ -1,0 +1,38 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found a reporting bug that affects level-design reviews: the logger records a finished episode’s length but never resets its counter. I’ll fix that and check how it aggregates the custom metrics environments supply, without changing the training objective.
+
+=== AGENT
+Fixed two reporting issues without changing rewards or policy training. Episode lengths now reset when each environment finishes, so later episodes no longer include steps from earlier ones. Custom metrics are now counted when supplied, so reusing a tensor on the next step can’t overwrite an earlier score.
+
+For level reviews, supply one score per completed episode rather than one average per step. That gives each episode equal weight even when different numbers of bots finish on different steps. I documented this behavior and added regression tests for it.
+
+All 25 logger and runner tests passed. The full suite had 184 passes and five ONNX export failures because `onnxscript` is missing from the offline environment.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I found a checkpoint issue: a second `learn()` call, or a run resumed from a checkpoint, reuses the last iteration number. That can overwrite a checkpoint and put two updates at the same step in a review chart. I’ll fix the numbering, keep existing checkpoints loadable, and make checkpoint replacement safe if a write fails.
+
+=== AGENT
+Fixed checkpoint numbering so repeated `learn()` calls and resumed runs no longer reuse a step in the logs or overwrite the previous update’s checkpoint. Existing checkpoints still load: after `model_1499.pt`, the next update is 1500.
+
+Checkpoint writes now replace the destination only after serialization succeeds, so a failed save leaves the previous file intact. The runner also writes the final checkpoint only once when it falls on a scheduled save.
+
+All 27 runner tests passed, including new tests for resume numbering and failed writes. Across the full suite, 188 passed; the same five ONNX export tests failed because `onnxscript` is unavailable offline.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+The rollout buffer silently drops data when a rollout doesn’t divide evenly into mini-batches. For recurrent policies, it skips the same last environments every epoch, which could leave some levels out of training. I’ll fix both batching paths and test that every transition is used exactly once per epoch.
+
+=== AGENT
+Fixed a batching bug that silently excluded rollout data. Feedforward PPO now uses every transition exactly once per epoch even when mini-batches are uneven. Recurrent PPO keeps trajectories intact and no longer skips the last environments. If those environments run particular levels, earlier runs may have trained on them less than intended.
+
+Invalid batch counts now raise a clear error, and one-sample batches no longer produce NaN advantages during normalization. I added regression tests for both cases and for rollout coverage.
+
+**Verification:** 196 tests passed. The same five ONNX export tests remain blocked by the missing `onnxscript` dependency.

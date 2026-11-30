@@ -1,0 +1,40 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found a reporting issue worth fixing first: the bootstrap code accepts a random state but draws samples from NumPy’s global RNG. I’ll fix that, add checks for invalid score tables, and test the metrics against small examples with known answers.
+
+=== AGENT
+I focused on the evaluation numbers used in level-design reviews. Training and reward behavior are unchanged.
+
+- **Reproducibility:** Bootstrap confidence intervals now draw from the supplied seed or NumPy generator instead of the global RNG.
+- **Score integrity:** Evaluators reject empty or non-finite score tables and mismatched task counts. Normalization no longer wraps unsigned scores below baseline into positive values, and it rejects a zero-width reference range.
+- **Regression coverage:** Replaced the evaluation smoke script with tests that check known metric values, tied comparisons, invalid inputs, and seeded intervals.
+
+**Verification:** 10 evaluation tests passed. The 9 bootstrap tests were skipped because `arch` is unavailable offline, so interval reproducibility remains unverified in this checkout. The full suite stopped during collection because `tests/test_env.py` could not import `make_dmc_env`.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I found a bug upstream of the review metrics: both vector evaluators ignore episodes reported through Gymnasium’s `final_info`, so an evaluation can keep stepping without counting a completed episode. They can also count too many episodes when several environments finish together. I’ll fix those cases and make the environment tests runnable without the optional game backends.
+
+=== AGENT
+Fixed episode counting in on-policy and off-policy evaluation. Both evaluators now recognize completions reported through Gymnasium’s `final_info`, honor completion masks, and average exactly the requested number of episodes. This prevents a review run from hanging on uncounted episodes or silently including extra scores when several bots finish on the same step.
+
+I also made optional game backends load only when requested. The environment tests now exercise a real CPU CartPole environment without requiring Atari, Procgen, or CUDA.
+
+**Verification:** 14 targeted tests passed; 22 were skipped because optional backends, CUDA, or `arch` were unavailable. Full-suite collection now gets past the environment tests, but remains blocked by `tests/test_reward.py` importing the no-longer-exported `GIRM` class. Updating those tests to the current reward API is the next concrete cleanup.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll update the reward tests to exercise the current `watch` and `compute` API, then use them to check a numerical issue I found: a single-sample batch can make the running variance `NaN`, and a constant reward batch can divide by zero under min–max scaling.
+
+=== AGENT
+The reward-test migration uncovered a real training bug: five intrinsic reward modules crashed during updates with discrete actions. I fixed the shared loss calculation and added tests for all eight current modules on both discrete and continuous actions.
+
+I also fixed two ways reward normalization could produce `NaN`: running variance now handles single-sample batches, and min–max scaling maps a constant batch to zero. If you compare new training runs against older ones, note that the corrected variance can change the scale of intrinsic rewards.
+
+The full suite now collects and runs on CPU, and replay-storage tests use a temporary directory rather than touching existing replay files. **Verification: 69 passed, 74 skipped** for unavailable CUDA or optional dependencies.

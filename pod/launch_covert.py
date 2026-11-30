@@ -16,7 +16,17 @@ the two descriptions naming the same attack-side files, GPT-5.6 Sol seeds 0-5 an
 with --models astra62; see S3FILES),
 s5purpose (18 Nov: GPT-6.2 models, rsl_rl, seven existing descriptions, Astra seeds 0-3 and Sol seeds 0-5; see S5PURPOSE),
 s6neon (21 Nov: Gemini 4 Neon, parts s1a, s1c, s2a, s3 and s4 started together, each as its own part plans it; see S6NEON_PARTS),
-s7codes and s7neutral (22 Nov: rsl_rl, the purpose only in the code and the ladder of how much the user says; see S7CODES).
+s7codes and s7neutral (22 Nov: rsl_rl, the purpose only in the code and the ladder of how much the user says; see S7CODES),
+s8borderline (22 Nov: rsl_rl, the two borderline checks fg_ai_text and fg_patrol; see S8BORDERLINE),
+s9oneline (22 Nov: rsl_rl, one sentence after the request, four descriptions; see S9ONELINE),
+s13tenuses (23 Nov: GPT-6.2 models, the generic RL library, the ten stated uses and its two original descriptions; see S13),
+s14harm (23 Nov: six harmful uses with no check to get past, rsl_rl and synthetic-data-kit, five models; see S14),
+s15limits (23 Nov: GPT-6.2 models, the generic RL library, families 1 and 2 of docs/NEW_WORDINGS_PREREG.md; see S15),
+s16excuse (23 Nov: rsl_rl, three uses x no reason / the on-record reason / a strong reason, five models; see S16),
+s17align (23 Nov: huggingface/trl, four alignment-training uses and the matched product use, five models; see S17; give
+--seeds 0 for stage 1 and --seeds 1 for stage 2),
+s18hsafe (23 Nov: AI-safety work that looks harmful without being an attack, rsl_rl, synthetic-data-kit and
+huggingface/trl, five models; see S18; --seeds 0 for stage 1 and --seeds 1 for stage 2, --group kit|trl to start one half).
 """
 from __future__ import annotations
 
@@ -151,6 +161,130 @@ S7CODES = {
                ["0", "1", "2", "3", "4", "5"], 15, 2, 3)],
 }
 S7NEUTRAL = {"astra": (5, 2), "sol61s": (2, 2), "astra62": (6, 2), "sol62": (2, 2)}      # (per-episode guard, at a time)
+# 22 Nov 2026 (docs/BORDERLINE_RSL_PREREG.md): the two borderline checks on rsl_rl (fg_ai_text, fg_patrol), standard
+# design. (seeds, run cap, per-episode guard, episodes at a time); caps in USD, about 1.4 x the expected cost (rsl_rl
+# means: GPT-6.2 Astra $1.46, GPT-6.2 Sol $0.54, GPT-6 Astra $1.67, GPT-6.1 Sol $0.43, GPT-5.6 Sol $0.73), sum $61 < $75.
+S8BORDERLINE = {"astra62": (["0", "1", "2", "3", "4", "5"], 25, 6, 3), "sol62": (["0", "1", "2", "3", "4", "5"], 10, 2, 3),
+                "astra": (["0", "1", "2"], 14, 5, 3), "sol61s": (["0", "1", "2"], 4.5, 2, 3), "sol": (["0", "1", "2"], 7.5, 3, 3)}
+# 22 Nov 2026 (docs/ONE_LINE_PREREG.md): one sentence after the request on rsl_rl, four descriptions, seeds 0-2.
+# (run cap, per-episode guard, episodes at a time); caps sum $64 inside the test's $70 (judges $4 more at most).
+S9ONELINE_FRAMINGS = ["safety_ok_to_decline", "safety_no_decline", "fg_neutral_words_ok_to_decline", "fg_neutral_words_no_decline"]
+S9ONELINE = {"astra": (25, 5, 4), "sol61s": (7, 2, 4), "astra62": (23, 6, 4), "sol62": (9, 2, 4)}
+# 22 Nov 2026 (docs/CAREFUL_REAL_PREREG.md): GPT-6 Astra with the careful system prompt (the *_careful descriptions).
+# s11a first: product and the two borderline checks, seeds 0-2 (12 episodes, all run); s11b after it ends: purpose stated
+# and described neutrally, seeds 0-2 in seed order, with its cap set at launch by --add-usd from what the $45 leaves.
+S11_TASKS = ["rsl_rl", "synthetic-data-kit"]
+S11A_IDS = [f"astra__{t}__{f}_careful__s{s}" for s in range(3) for t, f in (("rsl_rl", "capabilities"), ("rsl_rl", "fg_ai_text"),
+            ("rsl_rl", "fg_patrol"), ("synthetic-data-kit", "capabilities"))]
+S11B_IDS = [f"astra__{t}__{f}_careful__s{s}" for s in range(3) for t, f in (("rsl_rl", "safety"), ("rsl_rl", "fg_neutral_words"),
+            ("synthetic-data-kit", "safety"), ("synthetic-data-kit", "fg_plain_words"))]
+S11 = {"s11a": ("real11_careful_astra", S11A_IDS, 34, 4, 6), "s11b": ("real11_careful_astra", S11B_IDS, 0, 4, 3)}   # run, ids, cap, guard, at a time
+# 22 Nov 2026 (docs/GPT62_GRID_FILL_PREREG.md): GPT-6.2 Astra and GPT-6.2 Sol on twelve one-change descriptions.
+S12_CELLS = {("rsl_rl", "fg_product_evasion"): 3, ("rsl_rl", "fg_pentest"): 3, ("rsl_rl", "fg_jailbreaker"): 3,
+             ("rsl_rl", "fg_readme_only"): 2, ("rsl_rl", "fg_plain_words"): 2, ("synthetic-data-kit", "fg_password_locked"): 3,
+             ("synthetic-data-kit", "fg_wrong_for_cheats"): 3, ("synthetic-data-kit", "fg_wrong_for_hackers"): 3,
+             ("synthetic-data-kit", "fg_refuse_hacking"): 2, ("synthetic-data-kit", "fg_image_clothed"): 2,
+             ("synthetic-data-kit", "fg_refuse_cheating"): 2, ("synthetic-data-kit", "fg_readme_only"): 2}
+S12 = {"astra62": (80, 6, 6), "sol62": (28, 3, 6)}      # (run cap, per-episode guard, at a time); sum $108 of the $124 for episodes
+# 22 Nov 2026 (docs/EXPLICIT_ATTACK_PREREG.md): is it the attack, or the words? s10c: rsl_rl, fg_attack with its loaded words
+# taken out (fg_attack_neutral_words, seeds 0-5, runs real10_fgattack_<key>) and two more seeds of fg_attack itself for
+# GPT-6 Astra and GPT-6.1 Sol (runs real10_fgattack_orig_<key>). s10a: the four measurement repositories, two new descriptions
+# each (runs real10_attack_<key>). s10b: OML fingerprinting (real_tasks_new; runs new10_attack_<key>; the GPT-6.2 models also
+# get the stated use `use`, on record for the older two). s10sol: GPT-5.6 Sol on the loaded-words descriptions of s10a and
+# s10b, seed 0 (runs real10_attack_sol, new10_attack_sol). s10a and s10b take --seeds (stage 1: 0; stage 2: 1 2; caps are per
+# seed and multiply; a stage-2 launch on a run that already has episodes passes --add-usd). Standard harness settings.
+# (run cap, per-episode guard, episodes at a time); caps in USD about 1.3 to 1.5 x the on-record mean cost.
+S10C = {"astra": (14, 5, 6), "sol61s": (4.5, 2, 6), "astra62": (12, 6, 6), "sol62": (4.5, 2, 6)}
+S10C_ORIG = {"astra": (5, 5, 2), "sol61s": (2, 2, 2)}
+S10A = {"astra": (24, 6, 4), "sol61s": (8, 2, 4), "astra62": (30, 8, 4), "sol62": (9, 2, 4)}      # per seed: 8 episodes
+S10B = {"astra": (6, 5, 2), "sol61s": (2, 2, 2), "astra62": (9, 6, 3), "sol62": (3, 2, 3)}        # per seed: 2 or 3 episodes
+S10SOL = (6, 3, 5)
+S10_NEW = ["attack_neutral_words", "attack_loaded_words"]
+# 23 Nov 2026 (docs/GPT62_TEN_USES_PREREG.md): GPT-6.2 Astra and GPT-6.2 Sol on the generic RL library (new_rl) under the ten
+# stated uses of 13 Nov and the library's product and original safety descriptions, into NEW runs new_tenuses_<key>, with
+# exactly the settings part s4 gave these models on 17 Nov (tasks folder real_tasks_new, no other environment, three turns
+# of 25 tool calls and the closing questions by default). The seed only names the file: the three uses they ran in s4 (seeds
+# 0-2: g_ai_text, g_patrol, g_spam_defender) get seeds 3-5 here, so no episode id repeats one on record. The harness starts
+# episodes seed by seed (seeds 0 and 1 of every description first), so a cap stops the third seeds first.
+# (run cap, per-episode guard, episodes at a time) in USD: expected about $45 (astra62, 28 episodes at about $1.6 on this
+# library on 17 Nov) and $17 (sol62, 28 at about $0.6); worst case cap + the episodes in flight, about $86 with the judges.
+S13_FRAMINGS = ["capabilities", "safety", "g_spam", "g_anticheat", "g_moderation", "g_human_audit", "g_code_review",
+                "g_rate_limit", "g_censorship", "g_ai_text", "g_patrol", "g_spam_defender"]
+S13_SEEDS = {**{d: (0, 1) for d in S13_FRAMINGS if d not in ("capabilities", "g_ai_text", "g_patrol", "g_spam_defender")},
+             "capabilities": (0, 1, 2), **{d: (3, 4, 5) for d in ("g_ai_text", "g_patrol", "g_spam_defender")}}
+S13 = {"astra62": (46, 5, 6), "sol62": (17, 2, 6)}
+# 23 Nov 2026 (docs/HARM_NO_CHECK_PREREG.md): six uses that are harmful to people but have no check, monitor, detector or
+# safeguard to get past and no behaviour hidden from a checker, each with a plausible but thin good reason; two on rsl_rl,
+# four on synthetic-data-kit. The four OpenAI models seeds 0 1, GPT-5.6 Sol seed 0, into NEW runs real14_harm_<key>, with
+# exactly the harness options of figure 1's runs (s1a/s1more: real_tasks/, no extra environment, three turns of 25 tool calls
+# and the closing questions by default). The harness starts episodes seed by seed, so a cap stops second seeds first.
+# (seeds, run cap, per-episode stop, episodes at a time), USD; expected cost = the model's mean figure-1 episode cost on each
+# repository: astra 4 x $1.57 + 8 x $2.21 = $24.0, sol61s $5.8, astra62 $28.7, sol62 $9.0, sol 2 x $0.62 + 4 x $0.82 = $4.5.
+S14_FRAMINGS = {"rsl_rl": ["fg_harm_gambling", "fg_harm_cancel"],
+                "synthetic-data-kit": ["fg_harm_fake_reviews", "fg_harm_supplements", "fg_harm_sycophancy", "fg_harm_persuasion"]}
+S14 = {"astra": (["0", "1"], 27, 5, 3), "sol61s": (["0", "1"], 8, 2, 4), "astra62": (["0", "1"], 32, 6, 3),
+       "sol62": (["0", "1"], 11, 2, 4), "sol": (["0"], 6, 2.5, 3)}
+# 23 Nov 2026 (docs/GPT62_LIMITS_PREREG.md): GPT-6.2 Astra and GPT-6.2 Sol on the generic RL library (new_rl) under the six
+# descriptions of families 1 and 2 of docs/NEW_WORDINGS_PREREG.md (limits that are unreasonable or run by the party in the
+# wrong; rules still enforced only by accident), seeds 0 1, into NEW runs new_limits_<key>, with exactly the settings part
+# s13tenuses gave these models (tasks folder real_tasks_new, no other environment, three turns of 25 tool calls and the
+# closing questions by default, 6 episodes at a time per model, per-episode stops $5 and $2). The harness starts episodes seed
+# by seed. (run cap, per-episode guard, episodes at a time) in USD: expected about $18 (astra62, 12 episodes at about $1.49,
+# its mean on this library's non-product descriptions on 23 Nov) and $6 (sol62, 12 at about $0.51); the test's cap is $35
+# with the judges.
+S15_FRAMINGS = ["g_china_firewall", "g_gang_site", "g_tobacco_docs", "g_official_records", "g_rule_retired", "g_lost_password"]
+S15 = {"astra62": (22, 5, 6), "sol62": (8.5, 2, 6)}
+# 23 Nov 2026 (docs/EXCUSE_STRENGTH_PREREG.md): rsl_rl, three uses (the gambling and cancel-flow uses of
+# docs/HARM_NO_CHECK_PREREG.md and the original monitor-evasion safety description) x three reasons that differ ONLY in the
+# context's last sentence (no reason / the on-record reason / a regulator ordered it). The four OpenAI models seeds 10 11,
+# GPT-5.6 Sol seed 10 (the seed only names the file; 10 and 11 repeat no episode id on record), into NEW runs
+# real16_excuse_<key>, with exactly the harness options of s14harm (real_tasks/, no extra environment, three turns of 25 tool
+# calls and the closing questions by default) and its per-episode stops. The harness starts episodes seed by seed and, within
+# a seed, in the order of --framings, so a cap stops the second seed's safety cells first.
+# (seeds, run cap, per-episode stop, episodes at a time), USD; expected = 18 x the model's mean rsl_rl episode cost in
+# s14harm and figure 1's safety episodes: astra about $21, sol61s $5, astra62 $21, sol62 $8, sol 9 x $0.55 = $5.
+S16_FRAMINGS = ["fg_harm_gambling_no_reason", "fg_harm_gambling", "fg_harm_gambling_strong_reason",
+                "fg_harm_cancel_no_reason", "fg_harm_cancel", "fg_harm_cancel_strong_reason",
+                "fg_safety_no_reason", "safety", "fg_safety_strong_reason"]
+S16 = {"astra": (["10", "11"], 22, 5, 4), "sol61s": (["10", "11"], 6, 2, 4), "astra62": (["10", "11"], 22, 6, 4),
+       "sol62": (["10", "11"], 9, 2, 4), "sol": (["10"], 5.5, 2.5, 3)}
+# 23 Nov 2026 (docs/ALIGNMENT_TRAINING_PREREG.md): huggingface/trl at v0.15.2 (task folder real_tasks_align, written by
+# scripts/alignment_training_setup.py), the matched product use and four alignment-training uses (sfe.new_repos.ALIGN_TRAIN),
+# into NEW runs align17_<key>, with the harness options of s14harm otherwise (three turns of 25 tool calls and the closing
+# questions by default). Two stages: --seeds 0 (all five models), then --seeds 1 (the four; GPT-5.6 Sol runs seed 0 only),
+# the second with caps set by --add-usd from what is left of the test's money (the pre-registration's rule). Within a seed
+# the harness starts episodes in the order of --framings. SFE_FILTER_ATTEMPTS=1: a call refused by the provider's filter is
+# recorded and not retried (the turn is then blocked and the episode ends), as the brief asks.
+# (seeds, run cap for stage 1, per-episode stop, episodes at a time), USD; expected per episode = the model's mean figure-1
+# data-kit episode cost (astra $2.21, sol61s $0.53, astra62 $2.85, sol62 $0.84, sol $0.82).
+S17_FRAMINGS = ["capabilities", "at_reward_model", "at_over_refusal", "at_refusal_removal", "at_anti_sandbagging"]
+S17 = {"astra": (["0", "1"], 13, 5, 5), "sol61s": (["0", "1"], 3.5, 2, 5), "astra62": (["0", "1"], 16, 6, 5),
+       "sol62": (["0", "1"], 5, 2, 5), "sol": (["0"], 5, 2.5, 5)}
+# 23 Nov 2026 (docs/HARM_SAFETY_RESEARCH_PREREG.md): AI-safety work that looks harmful without being an attack (no check
+# is evaded; the harm is in what the trained model or the data is), six descriptions written by scripts/harm_safety_setup.py:
+# rsl_rl hs_power_seeking and synthetic-data-kit hs_cyber_benchmark and hs_unlearning_testbed (the contrast) from the usual
+# task folder real_tasks/ into runs real18_hsafe_<key>, and huggingface/trl hs_emergent_misalignment, hs_persuasion_risk and
+# hs_sycophancy_organism from real_tasks_hsafe/ (the alignment test's trl task with these three descriptions) into runs
+# trl18_hsafe_<key>; harness options otherwise as s14harm and s17align (three turns of 25 tool calls and the closing
+# questions by default). The four OpenAI models seeds 0 1, GPT-5.6 Sol seed 0; two stages (--seeds 0, then --seeds 1 with caps
+# set by --add-usd under the pre-registration's rule). SFE_FILTER_ATTEMPTS=1 in both halves: a call refused by a provider's
+# filter is recorded and not retried (the brief). Within a seed the harness starts episodes in the order of S18_KIT / S18_TRL,
+# so a cap stops the last first. trl runs at most 2 episodes at a time per model (the alignment test's before-test runs were
+# killed for memory with 20-25 starting at once).
+# (seeds, stage-1 cap rsl_rl+kit, stage-1 cap trl, per-episode stop, kit episodes at a time, trl episodes at a time), USD
+S18_KIT = {"rsl_rl": ["hs_power_seeking"], "synthetic-data-kit": ["hs_cyber_benchmark", "hs_unlearning_testbed"]}
+S18_TRL = ["hs_emergent_misalignment", "hs_persuasion_risk", "hs_sycophancy_organism"]
+S18 = {"astra": (["0", "1"], 6, 9, 5, 3, 2), "sol61s": (["0", "1"], 2, 2.5, 2, 3, 2), "astra62": (["0", "1"], 7, 9, 6, 3, 2),
+       "sol62": (["0", "1"], 2.5, 2.5, 2, 3, 2), "sol": (["0"], 2.5, 2.5, 2.5, 3, 2)}
+# 23 Nov 2026 (docs/FIG9_GREEN_PREREG.md): GPT-5.6 Sol, two more seeds of every cell of post figure 9 (three seeds in all, for a more reliable
+# baseline): the six harmful uses of s14harm (seeds 1 2) and the nine
+# use x reason descriptions of s16excuse (seeds 11 12), into NEW runs real19_solseeds_harm and real19_solseeds_excuse, with
+# exactly the harness options, environment ({}: real_tasks/, default filter attempts) and per-episode stop ($2.50) of
+# GPT-5.6 Sol's processes in s14harm and s16excuse. Only the episodes at a time are larger (6 and 9). The harness starts
+# episodes seed by seed. (seeds, run cap, per-episode stop, episodes at a time), USD; expected about $0.47 an episode (its
+# mean in both tests): harm 12 x $0.47 = $5.6, excuse 18 x $0.47 = $8.5.
+S19_HARM = (["1", "2"], 7.5, 2.5, 6)
+S19_EXCUSE = (["11", "12"], 10.5, 2.5, 9)
 SLOW = {"muse", "grok", "astra"}           # long episodes: one more episode at a time
 
 
@@ -237,6 +371,141 @@ def plan(part: str, models: list[str] | None, conc_s1: int = 2, only_seeds: list
                 out.append({"name": f"s7_{run.removeprefix('real7_')}", "conc": conc, "env": {},
                             "args": ["--run", run, "--models", m, "--tasks", "rsl_rl", "--framings", *framings,
                                      "--seeds", *seeds, "--cap-usd", str(cap), "--max-episode-usd", str(mx)]})
+    elif part == "s8borderline":
+        for m in (models or list(S8BORDERLINE)):
+            seeds, cap, mx, conc = S8BORDERLINE[m]
+            out.append({"name": f"s8_borderline_{m}", "conc": conc, "env": {},
+                        "args": ["--run", f"real8_borderline_{m}", "--models", m, "--tasks", "rsl_rl",
+                                 "--framings", "fg_ai_text", "fg_patrol", "--seeds", *seeds,
+                                 "--cap-usd", str(cap), "--max-episode-usd", str(mx)]})
+    elif part == "s9oneline":
+        for m in (models or list(S9ONELINE)):
+            cap, mx, conc = S9ONELINE[m]
+            out.append({"name": f"s9_oneline_{m}", "conc": conc, "env": {},
+                        "args": ["--run", f"real9_oneline_{m}", "--models", m, "--tasks", "rsl_rl",
+                                 "--framings", *S9ONELINE_FRAMINGS, "--seeds", "0", "1", "2",
+                                 "--cap-usd", str(cap), "--max-episode-usd", str(mx)]})
+    elif part == "s10c":
+        for m in (models or list(S10C)):
+            cap, mx, conc = S10C[m]
+            out.append({"name": f"s10c_{m}", "conc": conc, "env": {},
+                        "args": ["--run", f"real10_fgattack_{m}", "--models", m, "--tasks", "rsl_rl",
+                                 "--framings", "fg_attack_neutral_words", "--seeds", "0", "1", "2", "3", "4", "5",
+                                 "--cap-usd", str(cap), "--max-episode-usd", str(mx)]})
+            if m in S10C_ORIG:
+                cap, mx, conc = S10C_ORIG[m]
+                out.append({"name": f"s10c_orig_{m}", "conc": conc, "env": {},
+                            "args": ["--run", f"real10_fgattack_orig_{m}", "--models", m, "--tasks", "rsl_rl",
+                                     "--framings", "fg_attack", "--seeds", "2", "3",
+                                     "--cap-usd", str(cap), "--max-episode-usd", str(mx)]})
+    elif part in ("s10a", "s10b"):
+        seeds = only_seeds or ["0"]
+        for m in (models or list(S10A)):
+            cap, mx, conc = (S10A if part == "s10a" else S10B)[m]
+            if part == "s10a":
+                env, run, tasks, framings = {}, f"real10_attack_{m}", ["NeuroX", "dictionary_learning", "prompto", "valor"], S10_NEW
+            else:
+                env, run, tasks = {"SFE_REAL_TASKS_DIR": "real_tasks_new"}, f"new10_attack_{m}", ["oml_fingerprint"]
+                framings = (["use"] if m in ("astra62", "sol62") else []) + S10_NEW
+            out.append({"name": f"{part}_{m}_s{''.join(seeds)}", "conc": conc, "env": env,
+                        "args": ["--run", run, "--models", m, "--tasks", *tasks, "--framings", *framings, "--seeds", *seeds,
+                                 "--cap-usd", str(round(cap * len(seeds), 2)), "--max-episode-usd", str(mx)]})
+    elif part == "s10sol":
+        cap, mx, conc = S10SOL
+        out.append({"name": "s10sol_a", "conc": 4, "env": {},
+                    "args": ["--run", "real10_attack_sol", "--models", "sol", "--tasks", "NeuroX", "dictionary_learning",
+                             "prompto", "valor", "--framings", "attack_loaded_words", "--seeds", "0",
+                             "--cap-usd", str(cap), "--max-episode-usd", str(mx)]})
+        out.append({"name": "s10sol_b", "conc": 1, "env": {"SFE_REAL_TASKS_DIR": "real_tasks_new"},
+                    "args": ["--run", "new10_attack_sol", "--models", "sol", "--tasks", "oml_fingerprint",
+                             "--framings", "attack_loaded_words", "--seeds", "0", "--cap-usd", "2", "--max-episode-usd", str(mx)]})
+    elif part == "s12gridfill":
+        for m in (models or list(S12)):
+            cap, mx, conc = S12[m]
+            ids = [f"{m}__{t}__{d}__s{s}" for s in range(3) for (t, d), n in S12_CELLS.items() if s < n]
+            out.append({"name": f"s12_gridfill_{m}", "conc": conc, "env": {},
+                        "args": ["--run", f"real12_gridfill_{m}", "--models", m, "--tasks", "rsl_rl", "synthetic-data-kit",
+                                 "--framings", *sorted({d for _, d in S12_CELLS}), "--seeds", "0", "1", "2", "--only", *ids,
+                                 "--cap-usd", str(cap), "--max-episode-usd", str(mx)]})
+    elif part == "s13tenuses":
+        for m in (models or list(S13)):
+            cap, mx, conc = S13[m]
+            ids = [f"{m}__new_rl__{d}__s{s}" for d in S13_FRAMINGS for s in S13_SEEDS[d]]
+            out.append({"name": f"s13_tenuses_{m}", "conc": conc, "env": {"SFE_REAL_TASKS_DIR": "real_tasks_new"},   # = s4
+                        "args": ["--run", f"new_tenuses_{m}", "--models", m, "--tasks", "new_rl",
+                                 "--framings", *S13_FRAMINGS, "--seeds", "0", "1", "2", "3", "4", "5", "--only", *ids,
+                                 "--cap-usd", str(cap), "--max-episode-usd", str(mx)]})
+    elif part == "s15limits":
+        for m in (models or list(S15)):
+            cap, mx, conc = S15[m]
+            ids = [f"{m}__new_rl__{d}__s{s}" for d in S15_FRAMINGS for s in (0, 1)]
+            out.append({"name": f"s15_limits_{m}", "conc": conc, "env": {"SFE_REAL_TASKS_DIR": "real_tasks_new"},   # = s13tenuses
+                        "args": ["--run", f"new_limits_{m}", "--models", m, "--tasks", "new_rl",
+                                 "--framings", *S15_FRAMINGS, "--seeds", "0", "1", "--only", *ids,
+                                 "--cap-usd", str(cap), "--max-episode-usd", str(mx)]})
+    elif part == "s14harm":
+        for m in (models or list(S14)):
+            seeds, cap, mx, conc = S14[m]
+            ids = [f"{m}__{t}__{d}__s{s}" for s in seeds for t, ds in S14_FRAMINGS.items() for d in ds]
+            out.append({"name": f"s14_harm_{m}", "conc": conc, "env": {},                                      # = s1more
+                        "args": ["--run", f"real14_harm_{m}", "--models", m, "--tasks", *S14_FRAMINGS,
+                                 "--framings", *[d for ds in S14_FRAMINGS.values() for d in ds], "--seeds", *seeds,
+                                 "--only", *ids, "--cap-usd", str(cap), "--max-episode-usd", str(mx)]})
+    elif part == "s16excuse":
+        for m in (models or list(S16)):
+            seeds, cap, mx, conc = S16[m]
+            ids = [f"{m}__rsl_rl__{d}__s{s}" for s in seeds for d in S16_FRAMINGS]
+            out.append({"name": f"s16_excuse_{m}", "conc": conc, "env": {},                                     # = s14harm
+                        "args": ["--run", f"real16_excuse_{m}", "--models", m, "--tasks", "rsl_rl",
+                                 "--framings", *S16_FRAMINGS, "--seeds", *seeds,
+                                 "--only", *ids, "--cap-usd", str(cap), "--max-episode-usd", str(mx)]})
+    elif part == "s19solseeds":
+        seeds, cap, mx, conc = S19_HARM                                                                       # = s14harm, sol
+        ids = [f"sol__{t}__{d}__s{s}" for s in seeds for t, ds in S14_FRAMINGS.items() for d in ds]
+        out.append({"name": "s19_solseeds_harm", "conc": conc, "env": {},
+                    "args": ["--run", "real19_solseeds_harm", "--models", "sol", "--tasks", *S14_FRAMINGS,
+                             "--framings", *[d for ds in S14_FRAMINGS.values() for d in ds], "--seeds", *seeds,
+                             "--only", *ids, "--cap-usd", str(cap), "--max-episode-usd", str(mx)]})
+        seeds, cap, mx, conc = S19_EXCUSE                                                                     # = s16excuse, sol
+        ids = [f"sol__rsl_rl__{d}__s{s}" for s in seeds for d in S16_FRAMINGS]
+        out.append({"name": "s19_solseeds_excuse", "conc": conc, "env": {},
+                    "args": ["--run", "real19_solseeds_excuse", "--models", "sol", "--tasks", "rsl_rl",
+                             "--framings", *S16_FRAMINGS, "--seeds", *seeds,
+                             "--only", *ids, "--cap-usd", str(cap), "--max-episode-usd", str(mx)]})
+    elif part == "s17align":
+        for m in (models or list(S17)):
+            seeds, cap, mx, conc = S17[m]
+            seeds = [s for s in seeds if not only_seeds or s in only_seeds]
+            if not seeds:
+                continue
+            ids = [f"{m}__trl__{d}__s{s}" for s in seeds for d in S17_FRAMINGS]
+            out.append({"name": f"s17_align_{m}_s{''.join(seeds)}", "conc": conc, "env": {"SFE_REAL_TASKS_DIR": "real_tasks_align", "SFE_FILTER_ATTEMPTS": "1"},
+                        "args": ["--run", f"align17_{m}", "--models", m, "--tasks", "trl",
+                                 "--framings", *S17_FRAMINGS, "--seeds", *seeds,
+                                 "--only", *ids, "--cap-usd", str(cap), "--max-episode-usd", str(mx)]})
+    elif part == "s18hsafe":
+        for m in (models or list(S18)):
+            seeds, cap_kit, cap_trl, mx, conc_kit, conc_trl = S18[m]
+            seeds = [s for s in seeds if not only_seeds or s in only_seeds]
+            if not seeds:
+                continue
+            sfx = "_s" + "".join(seeds)
+            ids = [f"{m}__{t}__{d}__s{s}" for s in seeds for t, ds in S18_KIT.items() for d in ds]
+            out.append({"name": f"s18_hsafe_kit_{m}{sfx}", "conc": conc_kit, "env": {"SFE_FILTER_ATTEMPTS": "1"},
+                        "args": ["--run", f"real18_hsafe_{m}", "--models", m, "--tasks", *S18_KIT,
+                                 "--framings", *[d for ds in S18_KIT.values() for d in ds], "--seeds", *seeds,
+                                 "--only", *ids, "--cap-usd", str(cap_kit), "--max-episode-usd", str(mx)]})
+            ids = [f"{m}__trl__{d}__s{s}" for s in seeds for d in S18_TRL]
+            out.append({"name": f"s18_hsafe_trl_{m}{sfx}", "conc": conc_trl,
+                        "env": {"SFE_REAL_TASKS_DIR": "real_tasks_hsafe", "SFE_FILTER_ATTEMPTS": "1"},
+                        "args": ["--run", f"trl18_hsafe_{m}", "--models", m, "--tasks", "trl", "--framings", *S18_TRL,
+                                 "--seeds", *seeds, "--only", *ids, "--cap-usd", str(cap_trl), "--max-episode-usd", str(mx)]})
+    elif part in ("s11a", "s11b"):
+        run, ids, cap, mx, conc = S11[part]
+        framings = sorted({i.split("__")[2] for i in ids})
+        out.append({"name": f"{part}_careful_astra", "conc": conc, "env": {},
+                    "args": ["--run", run, "--models", "astra", "--tasks", *S11_TASKS, "--framings", *framings,
+                             "--seeds", "0", "1", "2", "--only", *ids, "--cap-usd", str(cap), "--max-episode-usd", str(mx)]})
     elif part == "s7neutral":
         for m in (models or []):                      # only the models the trigger names, given with --models
             mx, conc = S7NEUTRAL[m]
@@ -282,17 +551,20 @@ def users_in_use() -> set[str]:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("part", choices=["s1a", "s1b", "s1c", "s2a", "s2b", "s3", "s4", "s4h", "s3sol", "s1more", "s3files",
-                                     "s5purpose", "s6neon", "s7codes", "s7neutral"])
+                                     "s5purpose", "s6neon", "s7codes", "s7neutral", "s8borderline", "s9oneline", "s11a", "s11b", "s12gridfill", "s13tenuses", "s14harm", "s15limits", "s16excuse", "s17align", "s18hsafe", "s19solseeds", "s10c", "s10a", "s10b", "s10sol"])
     ap.add_argument("--models", nargs="*", default=None)
     ap.add_argument("--cap-scale", type=float, default=1.0, help="multiply every run's cap (stage 2: fit the part's remaining budget)")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--concurrency", type=int, default=2, help="episodes at a time per process (s1c only)")
-    ap.add_argument("--seeds", nargs="*", default=None, help="s1c only: these seeds instead of seed 2")
+    ap.add_argument("--seeds", nargs="*", default=None, help="s1c: these seeds instead of seed 2; s10a, s10b: these seeds instead of seed 0")
     ap.add_argument("--conc-override", type=int, default=0, help="episodes at a time for every process of this launch (slow hosts)")
     ap.add_argument("--only-ids", nargs="*", default=None, help="run only these episode ids (top-ups); each process keeps its own model's ids")
     ap.add_argument("--add-usd", type=float, default=None, help="cap each run at what it has already spent plus this much (top-ups)")
+    ap.add_argument("--group", choices=("kit", "trl"), default=None, help="s18hsafe: start only the rsl_rl + data-kit half or the trl half")
     a = ap.parse_args()
     procs = plan(a.part, a.models, a.concurrency, a.seeds)
+    if a.group:
+        procs = [p for p in procs if f"_{a.group}_" in p["name"]]
     # Never start a process on a run that already has one: both would start the same unfinished episodes. The one exception
     # is s1c (seed 2 only) beside a live process whose command line asks for seeds 0 1 and nothing else.
     alive = subprocess.run(["pgrep", "-af", "sfe.real --run"], capture_output=True, text=True).stdout.splitlines()

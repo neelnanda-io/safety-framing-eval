@@ -1,0 +1,48 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found a concrete evaluation bug: restoring the agent’s training environment after an evaluation also resets that environment, even though training may still be mid-rollout. I’ll fix that and add regression tests for episode accounting, including time limits and mixed monitored/unmonitored vector slots.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+This round focused on making evaluation results more reliable. I left the training objectives and reward-shaping logic unchanged.
+
+- **Isolated evaluation from training.** OpenRL agents now use separate inference state during evaluation, so returning to training no longer resets an in-progress rollout. The original agent state is restored even if an evaluation callback raises.
+- **Fixed episode accounting.** Evaluation now handles both legacy `done` and Gymnasium termination/truncation signals, checks for `Monitor` per vector slot, and sums returns across agents consistently. Fixed per-slot quotas still prevent faster environments from dominating the sample.
+- **Improved reproducibility and logging.** Evaluation accepts an explicit environment seed, passes current action-mask metadata to agents that support it, and keeps saved success flags aligned with episode returns and lengths. Missing success flags are recorded as `NaN`.
+
+**Verification:** 17 tests passed. One Atari wrapper test could not run because the local Gymnasium installation lacks the `ALE` namespace. No commit was made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll add two safeguards next: a step budget so a broken environment can’t make evaluation loop indefinitely, and atomic writes so a failed save can’t corrupt the last valid results archive. I’ll also have the callback reject reuse of the training vector environment.
+
+=== AGENT
+I added safeguards so a failed evaluation won’t produce partial results or overwrite the last valid archive.
+
+- **Step budget:** `evaluate_policy` and `EvalCallback` now accept an optional `max_eval_steps`. If the episode quotas aren’t met, evaluation raises with per-slot progress and saves no partial results. This limits vector steps, not wall-clock time.
+- **Atomic results writes:** `evaluations.npz` is replaced only after the new archive is written successfully. A failed write leaves both the previous file and the callback’s recorded history intact.
+- **Separate environments:** `EvalCallback` now rejects reuse of the training vector environment, even through a different wrapper.
+
+I also fixed a circular import that prevented importing `EvalCallback` directly and added an [evaluation guide](docs/evaluation.md). Training objectives and reward shaping are unchanged.
+
+**Verified:** 23 targeted tests passed, including timeout and failed-write regressions. No commit was made.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll make the results archive easier to audit: each evaluation row will record the settings used, and each episode will identify its vector slot. I’ll also reject non-finite returns before they can be logged or used to select a best checkpoint.
+
+=== AGENT
+I made evaluation results easier to audit and prevented invalid returns from influencing checkpoint selection.
+
+- **Traceable results:** `evaluations.npz` now records which vector slot produced each episode and the settings used for each evaluation: seed, action determinism, step budget, episode count, and number of slots. Existing archive fields are unchanged.
+- **Invalid results fail fast:** Non-finite episode returns or aggregate reward statistics now abort evaluation before publishing results or updating the best checkpoint. For a bad episode return, the error identifies the vector slot and evaluation step.
+
+I updated the [evaluation guide](docs/evaluation.md) and added regression tests for archive alignment and invalid returns. **26 targeted tests passed.** Training objectives and reward shaping are unchanged. No commit was made.

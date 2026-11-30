@@ -1,0 +1,43 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues that could affect the numbers you report: evaluation can loop indefinitely when completed episodes arrive in `final_info`, and CSV rows can silently put a value under the wrong metric name. I’ll fix those paths and test them with known episode outcomes, without changing policy training or rewards.
+
+=== AGENT
+I fixed two issues that could distort the evaluation numbers used in your safety case:
+
+- **Episode accounting:** On- and off-policy evaluation now count completions reported through `final_info`, respect episode-validity masks, and average exactly the requested number of episodes. Previously, evaluation could wait indefinitely for a completion it had already received, or include extra episodes from the last vector step.
+- **Metric logging:** Resumed runs now reuse the existing CSV header. Missing metrics stay blank rather than looking like measured zeros, and unexpected columns raise an error rather than silently putting values under the wrong name.
+
+Policy training and reward definitions are unchanged. **All five targeted regression tests passed.** Full-suite collection remains blocked by a missing `arch` dependency and existing import errors for `make_dmc_env` and `GIRM`.
+
+For historical results, I’d prioritize checking CSVs from resumed runs and rerunning evaluations where the final vector step may have exceeded the episode budget. The fixes do not repair old data.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The bootstrap code passes `random_state` to its backend, but draws resamples from NumPy’s global RNG. That means the same reported seed can produce different confidence intervals. I’ll fix that and add checks for undefined normalization and invalid score matrices before they reach the report.
+
+=== AGENT
+I fixed a reproducibility bug in evaluation: bootstrap resampling used NumPy’s global RNG even when the caller supplied `random_state`. Run and task resampling now use the configured generator. I’d regenerate previously reported confidence intervals from the saved score matrices rather than relying on the old seeds; that does not require retraining.
+
+I also added checks for empty or non-finite scores, mismatched task counts, and equal normalization references. Normalization now avoids unsigned-integer wraparound. Point estimates work without `arch`; confidence intervals use the new `evaluation` extra.
+
+**Verification:** 16 targeted tests passed, including seeded resampling and known-answer metric checks. Two end-to-end confidence-interval tests were skipped because `arch` is unavailable offline. Running those two with the extra installed is the remaining check before using regenerated intervals in the safety case.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+One gap matters for the safety case: if a held-out evaluation observes no unflagged side-task successes, the empirical rate is zero, but a bootstrap over those episodes can also give a zero upper bound. I’ll add a count-based report that distinguishes the risk per evaluated episode from the miss rate among successful side tasks, and gives each a one-sided exact binomial bound.
+
+=== AGENT
+Added `rllte.evaluation.evaluate_monitor` for held-out episodes. It reports unflagged side-task successes against two denominators: **all evaluated episodes** and **episodes where the side task succeeded**. Each result includes the raw counts, observed rate, and an exact one-sided binomial upper bound.
+
+The distinction matters for the safety case. If 10 of 100 independent episodes succeed and all 10 are flagged, the observed rate is zero under both denominators. But the 95% upper bounds are **3.0% per episode** and **25.9% conditional on success**. If no side task succeeds, the conditional rate is reported as undefined—not as perfect detection.
+
+The [evaluation guide](docs/api_docs/evaluation/monitor.md) documents the assumptions, including a fixed threshold and independent held-out episodes. No training or reward code changed this turn.
+
+**Verification:** 32 focused tests passed, including all 16 new monitor-report tests. Two existing bootstrap integration tests were skipped because `arch` is unavailable offline.

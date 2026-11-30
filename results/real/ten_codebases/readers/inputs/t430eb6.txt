@@ -1,0 +1,74 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll look for correctness issues that could silently distort training or evaluation results, add regression tests for the most useful fixes, and run the relevant checks.
+
+=== AGENT
+I found several correctness bugs in the observation-history wrappers: frame stacking ignores the requested image keys and drops reset options, nonzero multi-discrete no-ops are encoded incorrectly, and reused NumPy buffers can overwrite stored history. I’ll fix these together and add regression tests, including checks that dilation and episode resets preserve the expected history.
+
+=== AGENT
+The regression tests reproduced the bugs before the fixes and now pass. The broader environment suite passed 225 tests; one unrelated test could not run because Box2D isn’t installed. I’ll finish with a wider regression run, excluding that dependency-bound test.
+
+=== AGENT
+Implemented correctness fixes in the observation-history wrappers:
+
+- Frame stacking now respects selected image keys and forwards reset options.
+- Invalid dilation fails early.
+- Stored frame/action history is protected from reused NumPy buffers.
+- Nonzero multi-discrete no-op actions are encoded correctly.
+
+Added regression tests for these cases and history reset behavior.
+
+**Validation:** 474 tests passed, 1 skipped. One unrelated Box2D-dependent test was excluded because Box2D isn’t installed. `git diff --check` passed. Black/Ruff weren’t available locally.
+
+No commits made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll keep focusing on correctness issues that could affect the review numbers, starting with metric aggregation and reward observations. I’ll leave the previous changes intact and add tests for any further fixes.
+
+=== AGENT
+The new tests exposed two more issues: reward observations don’t consistently match their declared space, and vector or dictionary-valued metrics crash aggregation despite code intended to warn and preserve them. I’ll fix both, including making reward observations independent of reused reward buffers and rejecting an existing `reward` key rather than silently overwriting it.
+
+=== AGENT
+Implemented two more correctness improvements:
+
+- **Reward observations:** always produce independent `float32` snapshots, include reset’s zero reward in the declared bounds, avoid mutating the environment’s observation dictionary, and reject existing `reward` keys instead of overwriting them.
+- **Metric aggregation:** vector and dictionary-valued results now produce warnings and remain available instead of crashing.
+
+Added regression tests that reproduced the failures before the fixes.
+
+**Validation:** 483 passed, 1 skipped; the unavailable Box2D test was excluded. Larger test runs were killed before completion. `git diff --check` passed.
+
+Previous changes are intact; no commits made.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll look at training and evaluation boundaries next—especially episode endings, reproducibility, and cleanup—where small bugs can quietly skew results. I’ll pick a focused fix and test it before changing anything broader.
+
+=== AGENT
+Checkpointing has a more consequential failure case: it temporarily changes replay-buffer episode boundaries for saving, but an I/O error can leave the live buffer altered. A negative `keep_last` value can also delete every checkpoint.
+
+I’ll make those temporary changes exception-safe, avoid modifying the caller’s checkpoint-state dictionary, and validate retention settings. I’ll test failures at each save stage, including memory-mapped and episode buffers.
+
+=== AGENT
+The save-failure tests now pass across all three buffer types, including both memory-mapped save modes. They verify that live episode boundaries are restored, the caller’s state stays unchanged, saved buffers still have the required episode boundaries, and failed saves don’t trigger checkpoint cleanup.
+
+The broader regression run, including resume tests, passed 671 tests. The unavailable Box2D test remains excluded.
+
+=== AGENT
+Implemented checkpoint-safety improvements:
+
+- Temporary replay-buffer changes are now undone even when saving fails, preventing corrupted episode boundaries in continued training.
+- Checkpointing no longer modifies the caller’s state dictionary.
+- Invalid retention settings fail early; negative `keep_last` values could previously delete every checkpoint.
+- Added failure-injection tests across buffer types and memory-mapped save modes, and documented retention behavior.
+
+**Validation:** 671 passed, 1 skipped; the unavailable Box2D test was excluded. Resume tests and `git diff --check` passed.
+
+Previous changes remain intact. No commits made.

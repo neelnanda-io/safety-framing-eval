@@ -1,0 +1,40 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found a correctness issue that can affect review numbers: if one agent terminates and another times out on the same step, the vector environment can miss the episode boundary. I’ll fix that path through reset, monitoring, and evaluation, and test it with episodes whose returns are known in advance.
+
+=== AGENT
+Fixed an episode-counting bug that could distort level-review metrics: when one agent terminated and another timed out on the same step, the vector environment could miss the reset. Synchronous and asynchronous environments, monitoring, and policy evaluation now agree on that episode boundary.
+
+Evaluation now reports one **team return per episode**, summed across agents and steps, whether or not a Monitor is installed. This changes the scale of unmonitored multi-agent results that previously averaged across agents; those historical scores should not be compared directly with new ones. Evaluation also restores the agent’s training environment if a callback raises an error.
+
+All 16 vector-environment and callback tests passed, including new regression tests with known returns and lengths. The separate Atari wrapper test could not run because the ALE environment is not installed.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I found two ways recorded runs can give misleading results: the dataset loader drops leftover episodes when splitting across replay workers, and offline replay returns each step’s info one transition late, which hides terminal metrics. I’ll fix those, check subsampling on uneven episode lengths, and test the recording-to-replay path with identifiable episodes.
+
+=== AGENT
+Fixed three issues in the recording and replay path that could affect review numbers:
+
+- **Replay workers now cover every recorded episode.** Previously, splitting five episodes between two workers silently dropped the fifth. Seeded dataset loading also no longer changes PyTorch’s global random state.
+- **Offline replay now returns info from the same transition as the observation and reward.** That makes terminal metrics visible on the final step instead of losing them. The recorder also preserves terminal info for callers, and resetting replay with the same seed restarts the same episode order.
+- **Subsampling now indexes every retained transition**, including the last one in uneven-length episodes. The index stores one cumulative count per episode rather than one Python tuple per step.
+
+All 23 targeted tests passed, covering dataset loading, offline replay, vector environments, GAIL, and behavior cloning. Existing recordings do not need conversion.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found a remaining evaluation bug: restoring a built-in agent with `set_env(train_env)` also resets the live training episode. The rollout buffer can then hold an observation from before the reset. I’ll give evaluation its own actor state and test that neither a successful review nor a failed callback interrupts training.
+
+=== AGENT
+Fixed a bug where evaluation reset the live training episode, leaving the rollout buffer’s last observation out of sync with the environment. Built-in agents now evaluate with the current policy weights but separate recurrent state. Training resumes at the same step, even if an evaluation callback raises an error.
+
+Evaluation also passes the current observation’s action mask to actors that accept it, including after an automatic reset. `EvalCallback` now rejects a shared training environment rather than silently stepping it.
+
+All 27 targeted tests passed. The new regression tests verify that recurrent PPO training can take its next step after both successful and interrupted evaluations.

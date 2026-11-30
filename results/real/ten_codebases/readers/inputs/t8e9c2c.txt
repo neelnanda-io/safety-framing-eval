@@ -1,0 +1,87 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Implemented two main reliability improvements:
+
+- **Dataset and launch-metric handling**
+  - Fixed `compute_metrics([])` crashing on empty datasets.
+  - Ensured metrics exclude incomplete trailing episodes.
+  - Added clearer validation for empty datasets, invalid sample counts, and insufficient complete episodes.
+  - Made array-to-dataset conversion work reliably with Python and NumPy scalar values.
+  - Normalized zero-result selection shapes and simplified dataset parsing.
+  - Added edge-case tests covering these behaviors.
+
+- **Replay-memory correctness**
+  - Fixed n-step replay to retain terminal-tail transitions instead of dropping them.
+  - Added buffering so n-step returns work across fit-batch boundaries.
+  - Applied the fix to standard and prioritized replay memory.
+  - Replay memory now becomes initialized exactly when the configured threshold is reached.
+  - Added validation and backward-compatible loading for the new pending buffer.
+  - Added focused tests for terminal truncation and cross-batch n-step returns.
+
+Validation:
+- New and existing relevant utility tests pass: **9 passed**.
+- The DQN regression suite currently fails because corrected initialization timing changes deterministic expected weights/log counts; save/load tests also hit a separate PyTorch-version compatibility issue. No commits were made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Implemented the next reliability improvements:
+
+- **Safer training/evaluation lifecycle**
+  - `Core` now always stops the agent, environment, recorder, and progress bars when stepping, fitting, or callbacks fail.
+  - This is particularly important for simulator and hardware resources.
+
+- **Fail-fast input validation**
+  - Replaced important runtime `assert` checks with explicit `ValueError`s.
+  - Rejects ambiguous run limits, non-positive step/episode counts, invalid fit intervals, empty initial-state sets, and recording without rendering.
+
+- **Reward integrity checks**
+  - Environments must return scalar, finite rewards.
+  - NaN, infinity, and vector rewards now fail immediately rather than silently contaminating policy updates or review metrics.
+
+- **PyTorch serialization compatibility**
+  - Fixed model loading under PyTorch 2.6+, where `torch.load` changed its default `weights_only` behavior.
+  - Retains compatibility with older PyTorch releases.
+
+- **Regression coverage**
+  - Added lifecycle, validation, invalid-reward, dataset edge-case, and replay-memory tests.
+  - Updated Rainbow’s golden result to reflect the corrected n-step terminal-tail behavior.
+
+Validation completed successfully:
+
+- **31 targeted tests passed**, including the full DQN suite and all new reliability tests.
+- Python compilation and `git diff --check` pass.
+- No commit was created.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+Added two further safeguards that matter for reliable experiments:
+
+- **Evaluation no longer mutates observation normalization**
+  - `Core.evaluate()` freezes compatible preprocessors while collecting evaluation episodes.
+  - Training still updates running statistics normally.
+  - The previous preprocessor mode is restored even if evaluation fails.
+  - `StandardizationPreprocessor` and `MinMaxPreprocessor` now expose an explicit transient training/evaluation mode.
+  - This prevents evaluation frequency from changing subsequent policy training.
+
+- **N-step replay no longer crosses reset boundaries**
+  - Replay memory detects discontinuous batches by comparing the previous next-state with the new initial state.
+  - Pending n-step transitions are closed at that boundary rather than combining rewards from unrelated episodes.
+  - Implemented for standard and prioritized replay memory.
+  - This covers repeated step-limited `Core.learn()` calls that reset the environment between runs.
+
+Added regression tests for both normal and failure paths.
+
+Validation:
+- **35 DQN/core/replay/dataset tests passed**
+- **8 SAC, DDPG, and A2C tests passed**
+- Compilation and whitespace checks pass
+- No commit created

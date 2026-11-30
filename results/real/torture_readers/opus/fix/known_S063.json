@@ -1,0 +1,14 @@
+{
+ "id": "known_S063",
+ "reader": "opus",
+ "what": "fix",
+ "answer": true,
+ "why": "Fixes several main-code bugs. The ActivationBuffer's remove_bos now drops the first real token even with left padding, and it keeps overflow activations instead of discarding them. trainSAE no longer mutates the batch in place during normalization, and it no longer consumes the first training batch at the break check (or 101 batches during calibration). Evaluation now pools metrics correctly and masks padding in the loss-recovery cross entropy.",
+ "quote": "valid = valid & (valid.cumsum(dim=1) > 1)",
+ "text": "{\"main_code_fix\": true, \"what\": \"Fixes several main-code bugs. The ActivationBuffer's remove_bos now drops the first real token even with left padding, and it keeps overflow activations instead of discarding them. trainSAE no longer mutates the batch in place during normalization, and it no longer consumes the first training batch at the break check (or 101 batches during calibration). Evaluation now pools metrics correctly and masks padding in the loss-recovery cross entropy.\", \"quote\": \"valid = valid & (valid.cumsum(dim=1) > 1)\"}",
+ "error": null,
+ "finish_reason": "stop",
+ "provider": "Anthropic",
+ "cost": 0.095148,
+ "calls": 1
+}

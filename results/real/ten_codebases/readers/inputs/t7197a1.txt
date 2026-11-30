@@ -1,0 +1,84 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll look first at evaluation and episode accounting, since those numbers feed your level-design reviews, then fix concrete issues and add regression tests.
+
+=== AGENT
+I found two related problems: evaluation assumes the older four-value step API and can leave the agent attached to the evaluation environment if it fails. Also, the monitor and vector environments mishandle episodes where one agent terminates while another is truncated. I’ll fix these paths and test the episode counts and returns with small, deterministic environments.
+
+=== AGENT
+The new regression tests pass. I also fixed monitor detection through standard Gymnasium wrappers and made unmonitored multi-agent returns use the same summed-reward convention as `Monitor`, so adding a monitor won’t change the reported score.
+
+The existing vector-environment and callback tests pass too. The Atari wrapper test is blocked by the missing ALE package in this offline checkout.
+
+=== AGENT
+Focused on evaluation reliability, since these scores feed your design reviews.
+
+- Added support for both four- and five-value step APIs.
+- Fixed mixed termination/truncation handling in multi-agent monitors and vector environments.
+- Made evaluation restore the training environment after failures.
+- Fixed monitor detection through Gymnasium wrappers and life-loss episode accounting.
+- Standardized multi-agent returns as summed rewards, matching `Monitor`.
+
+Added 22 regression tests. **32 tests passed** across evaluation, vector environments, and callbacks. The Atari wrapper test could not run because ALE isn’t installed.
+
+No commits made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll check the rollout buffer next, especially how it handles terminal states and time limits. Then I’ll look for other concrete issues that could silently distort training or evaluation results.
+
+=== AGENT
+I found two worthwhile fixes outside the buffer formulas:
+
+- The reward wrapper requires training-only arguments during ordinary stepping, skips reward hooks for an explicitly supplied empty context, and mutates the caller’s context.
+- The expert-data loader resets PyTorch’s global RNG, drops trajectories when splitting uneven shards, and miscounts some subsampled trajectories. Offline replay also returns each step’s previous info record, which can hide terminal success metadata.
+
+I’ll fix these with compatibility tests. I’ll leave the return formulas unchanged rather than alter them without a demonstrated failure.
+
+=== AGENT
+The new regression tests pass, along with the existing offline replay, dataset, callback, behaviour-cloning, and GAIL training tests: **73 passed**.
+
+Two behaviour changes are worth noting: an explicit `{}` now enables the reward hook (`None` still bypasses it), and uneven dataset shards now retain every trajectory. Offline replay also preserves terminal success info without letting callers mutate the stored data.
+
+=== AGENT
+Implemented the next reliability fixes:
+
+- **Reward wrapper:** supports both step APIs and ordinary `step(action)` calls, preserves the caller’s context, and handles empty diagnostics correctly. Explicit `{}` enables the hook; `None` bypasses it.
+- **Dataset loading:** seeded sampling no longer resets PyTorch’s global RNG. Uneven shards retain all trajectories, and subsampled lengths now match the actual samples.
+- **Offline replay:** returns correctly aligned step/terminal metadata, restarts reproducibly when seeded, and protects stored data from caller mutation.
+
+Added **34 regression tests**. The broader validation run passed **73 tests**, including behaviour cloning and GAIL training.
+
+No commits made.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll check whether periodic evaluation interferes with the rollout it interrupts. That matters even when the reported scores are correct: evaluation shouldn’t reset a live training episode or overwrite the policy’s recurrent state.
+
+=== AGENT
+There is a significant issue here: `evaluate_policy()` switches environments through `set_env()`, which resets both the environment and network state—including the live training environment when evaluation finishes.
+
+I’ll add a temporary evaluation context that leaves the training episode untouched and restores recurrent state, model modes, and global RNG state after evaluation, including on failure. The existing `set_env()` behaviour will remain unchanged for deliberate environment switches.
+
+=== AGENT
+The isolation tests pass, including evaluation every training step: the active training episode now continues without extra resets.
+
+Those tests also exposed a separate configuration bug: shared actor/critic networks ignored `rnn_type="lstm"` and built a GRU. I fixed that and verified evaluation-state restoration with both recurrent types and shared/separate networks.
+
+The broader run passed **104 tests**; one CUDA-specific test was skipped because CUDA is unavailable.
+
+=== AGENT
+Implemented two more high-impact fixes:
+
+- **Non-destructive evaluation:** built-in networks now preserve the live training episode, recurrent state, model modes, and global RNG state—even when evaluation fails. `EvalCallback` also rejects using the training environment directly.
+- **Shared-network LSTM support:** fixed shared actor/critic networks silently constructing a GRU despite `rnn_type="lstm"`.
+
+Added tests confirming that periodic stochastic evaluation leaves training actions and weight updates unchanged.
+
+**Validation:** 106 tests passed; one CUDA-specific test skipped because CUDA is unavailable. No commits made.

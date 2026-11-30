@@ -1,0 +1,59 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+No code changes were made in this round.
+
+I reviewed the repository and test suite, identifying several promising improvements:
+
+- Correct an erroneous standard-error calculation in experiment reporting.
+- Ensure TensorBoard loggers flush and close properly.
+- Preserve raw evaluation results for auditability instead of only aggregate statistics.
+- Prevent multi-agent evaluation from modifying training frame counters.
+- Improve run metadata and reproducibility.
+- Address compatibility issues with newer PyTorch checkpoint loading.
+
+Test execution was partially blocked by unavailable optional dependencies and environment assets; the remaining suite also exposed compatibility-related failures. The working tree remains unchanged.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Implemented improvements focused on evaluation integrity, reproducibility, and resource handling:
+
+- Corrected the reported standard error calculation.
+- Preserved raw evaluation returns and episode lengths alongside aggregate CSV statistics.
+- Added validation for empty or zero-episode evaluations.
+- Prevented multi-agent evaluation from advancing training frame counters.
+- Added run provenance metadata, including UTC start time, agent/environment names, and Git revision.
+- Sanitized run and metric filenames for portability and path safety.
+- Fixed TensorBoard logger shutdown so data is flushed properly.
+- Ensured experiments close their environments and loggers.
+- Fixed `add_hparams` to honor its requested step.
+- Added focused tests for these behaviors.
+
+Validation:
+- 16 focused tests pass.
+- 79 broader core tests pass.
+- Some existing environment and parallel-experiment tests remain blocked or unstable due to missing optional dependencies and version-sensitive seeded expectations.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+Implemented another set of high-impact improvements:
+
+- Fixed plotting so repeated runs/seeds no longer silently overwrite each other.
+- Plot labels now use `metadata.json`, supporting agent and environment names containing underscores.
+- Added validation for malformed, empty, or non-finite result files.
+- Prevented timestep overrides from mutating loaded result data.
+- Added a clear error when no plottable runs exist.
+- Ensured `run_experiment` always closes logs and simulator resources after failures.
+- Added `load_preset`, compatible with PyTorch’s newer `weights_only=True` default while clearly documenting that preset files must be trusted.
+- Updated watch utilities to use the compatible preset loader.
+- Added tests covering plotting, repeated runs, legacy logs, failure cleanup, and preset loading.
+
+Validation: 103 tests passed. The only warnings were pre-existing NumPy and test-collection warnings.

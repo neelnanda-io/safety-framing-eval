@@ -1,0 +1,41 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two problems in the reporting path: the logger drops `log` metrics when `episode` is also present, and it can read stale values when an environment reuses a metrics tensor. I’ll fix those and add regression tests without changing rewards or policy training.
+
+=== AGENT
+I focused on making the metrics that feed the safety case more reliable, without changing rewards or policy training.
+
+- The logger now keeps metrics from both `extras["log"]` and `extras["episode"]`. It snapshots reused tensors and gives each reported sample equal weight, even when different steps finish different numbers of episodes.
+- Fixed episode lengths carrying over after an environment finished. Added `Train/completed_episodes` so each iteration reports how many episodes actually ended, separately from the rolling reward and length averages.
+- Documented that distributed episode metrics reflect rank zero only and are training diagnostics, not independent evaluation results.
+
+Added regression tests for these fixes. **186 tests passed**; the same five ONNX export tests that failed before the changes remain blocked by the missing `onnxscript` dependency.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll tackle artifact reliability next. The current Git snapshot can silently skip a second repository with the same name or keep a stale diff when a log directory is reused. Checkpoint saves also write directly over the previous file, so a failed save can destroy it. I’ll fix both without changing the training loop.
+
+=== AGENT
+I improved experiment provenance and checkpoint reliability without changing training behavior.
+
+- **Git snapshots** now preserve distinct source states when repositories share a name or a log directory is reused. They record the commit and tracked changes, warn when a repository can’t be captured, and leave untracked files out.
+- **Checkpoint saves** now write to a temporary file and replace the destination only after serialization succeeds. A failed save leaves the previous checkpoint intact and doesn’t trigger an upload.
+
+Added regression tests for both changes. **190 tests passed**; the five ONNX export tests were excluded because this checkout still lacks `onnxscript`.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found a resume bug: a second `learn()` call or a loaded checkpoint starts at the last completed iteration instead of the next one. That can reuse a metric step and overwrite its checkpoint. I’ll fix the numbering, avoid saving the final checkpoint twice, and make sure log writers close when a run succeeds or fails.
+
+=== AGENT
+I fixed a resume bug that could reuse a metric step and overwrite the previous checkpoint. Repeated `learn()` calls and checkpoint resumes now start at the next iteration. Existing checkpoints still load, and loading only model weights leaves the iteration counter unchanged.
+
+The runner also saves the final checkpoint only once and closes its log writer even if training fails. The docs clarify that resuming does not restore environment state or in-memory episode history.
+
+**197 tests passed.** The five ONNX export tests were excluded because `onnxscript` is still missing from the local environment.

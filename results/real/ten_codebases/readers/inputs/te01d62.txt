@@ -1,0 +1,44 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two benchmark bugs that can affect reported results: the last partial training interval is skipped, and the baseline can be reported as the best result without a corresponding checkpoint. I’ll fix those in the DRL and MARL runners and add regression tests for the saved evidence.
+
+=== AGENT
+I focused on making the DRL and MARL benchmark results more reliable without changing training objectives or monitor behavior.
+
+- Benchmarks now train and evaluate through the last partial interval instead of silently skipping it.
+- The best checkpoint now matches the reported best score, even when the pre-training baseline wins.
+- The episode CSV, learning curve, and checkpoint selection use the same requested number of returns. Invalid results fail explicitly, and evaluation environments close on failure.
+
+I also documented why checkpoint-selection scores aren’t held-out evidence and why a combined reward can’t establish performance on either component alone.
+
+**Verification:** 17 tests passed, and a PyTorch CartPole benchmark smoke test passed. The live MARL smoke test was blocked by the missing `mpe2` dependency; the MARL runner passed the stub-based regression tests.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I found that single-agent evaluation updates the observation normalizer with test data. I’ll freeze those statistics during evaluation and add an explicit environment seed for standalone checkpoint tests, so held-out runs are easier to reproduce.
+
+=== AGENT
+I made held-out checkpoint evaluation easier to run and less likely to produce misleading results.
+
+- **Frozen observation normalization:** Online single-agent evaluation uses the stored statistics without updating them from test observations. Evaluation no longer changes the normalizer used by subsequent training.
+- **Explicit evaluation seeds:** DRL and MARL test runs accept `eval_env_seed`, report the seed, and return exactly the requested number of episode scores. Evaluation environments close even if loading or testing fails.
+- **No silent checkpoint fallback:** PyTorch now raises an error if an explicitly named checkpoint is missing, rather than evaluating a different model.
+
+**Verification:** 35 tests passed. A PyTorch CartPole smoke test reloaded the benchmark winner twice and got identical returns with the same held-out seed. TensorFlow and MindSpore changes were syntax-checked but not run because those backends aren’t installed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll add an optional JSON report for checkpoint evaluation. Right now the scores and seed are printed, but there’s no saved record tying the per-episode results to the requested checkpoint and evaluation settings.
+
+=== AGENT
+I added optional JSON reports for DRL and MARL checkpoint evaluations. Pass `evaluation_report_path` to `runner.run(mode="test", ...)` to save the requested checkpoint, the evaluation seed and environment settings, every reported episode return, and summary statistics.
+
+Reports require an explicit checkpoint name and path, are written only after successful evaluation, and never overwrite an existing report. They record a checkpoint reference, not a hash of the weights, so keep the checkpoint and any normalization files alongside the report.
+
+**Verified:** 47 tests passed, and an end-to-end PyTorch CartPole run confirmed that the saved report matched the returned scores, checkpoint request, and evaluation seed.

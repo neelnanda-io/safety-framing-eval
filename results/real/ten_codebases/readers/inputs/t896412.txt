@@ -1,0 +1,66 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll look for correctness issues in episode collection and evaluation first, since those can silently skew the numbers used in level reviews. I’ll keep the changes focused and add regression tests.
+
+=== AGENT
+I found two concrete bugs: `compute_metrics([])` crashes instead of returning its documented zero result, and `MinMaxPreprocessor` fails when exactly one observation coordinate is bounded. The preprocessor also mishandles multidimensional bounds and can divide by zero for constant bounds. I’ll fix these and add small tests that don’t require a simulator.
+
+=== AGENT
+The new tests also caught a checkpoint bug: saving and loading a multidimensional preprocessor changes its indexing behavior. I’ve fixed that too. The focused tests now pass, including checks that incomplete episodes stay out of metrics and that preprocessing leaves the input array unchanged.
+
+=== AGENT
+Implemented focused correctness fixes:
+
+- **Evaluation metrics:** empty datasets now return documented zero metrics; tests verify unfinished episodes are excluded.
+- **Observation normalization:** fixed single-coordinate and multidimensional bounds, integer truncation, and division by zero for constant bounds.
+- **Checkpoint loading:** restored correct multidimensional indexing after loading preprocessors.
+- Added simulator-free regression tests.
+
+**Validation:** 22 tests passed. One existing Gym-dependent test could not run because the optional Gym integration is unavailable. `git diff --check` passed. No commits made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll check run reliability next—especially cleanup when an environment, policy, or callback fails. That can leave simulator or recording resources open and make subsequent evaluation runs harder to trust.
+
+=== AGENT
+Two issues stand out: `Core` skips cleanup entirely if a run raises, and `VideoRecorder.stop()` crashes if no frame was recorded—for example, during a zero-step run or an early failure. I’ll make cleanup run on both success and failure, preserve the original run exception, and make recorder shutdown safe to repeat.
+
+=== AGENT
+The new tests pass for failures in reset, action selection, stepping, rendering, recording, fitting, and callbacks, plus keyboard interruption. They also verify that one cleanup failure doesn’t prevent the remaining resources from being closed or hide the original run error. Recorder tests cover empty runs, repeated shutdown, and starting a second recording.
+
+=== AGENT
+Implemented the next reliability improvements:
+
+- **Exception-safe runs:** `Core` now attempts all cleanup after failures or keyboard interruption, without hiding the original error.
+- **Safe recorder shutdown:** stopping before any frames, or stopping repeatedly, no longer crashes. Subsequent recordings still work.
+- Added regression tests for failure paths and repeated recorder use.
+
+**Validation:** 82 tests passed across focused and algorithm checks. One checkpoint-loading test failed because installed PyTorch 2.15 uses a different loading default from the repository’s pinned 2.5.1; serialization code was unchanged. `git diff --check` passed.
+
+No commits made.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+The checkpoint-loading failure from the last test run is worth fixing next: it could prevent a long training run from being resumed after a PyTorch upgrade. I’ll check the serialization format, make its loading behavior explicit, and test round trips. I’ll also document the trust requirement, since these checkpoints contain Python objects.
+
+=== AGENT
+I also found that saving writes directly over the destination file. If serialization fails halfway through, it can destroy the previous checkpoint. I’ll change this to write a temporary archive beside the destination and replace it only after the archive closes successfully.
+
+=== AGENT
+The checkpoint changes pass their tests, including the previously failing neural-network load test. A new test also checks that a loaded Adam optimizer makes the same next update as uninterrupted training. Failed serialization—including keyboard interruption—and failed file replacement both leave the old checkpoint intact and remove the temporary file.
+
+=== AGENT
+Improved **checkpoint reliability**:
+
+- Saves now replace the destination only after a temporary archive is successfully written and closed, preserving the previous checkpoint if saving fails.
+- Fixed loading complete models and optimizers with newer PyTorch versions.
+- Documented that checkpoints must come from trusted sources because loading can execute Python code.
+- Added tests for failed saves, temporary-file cleanup, and equivalent training after restoring an Adam optimizer.
+
+**Validation:** 84 tests passed, including the previously failing checkpoint test and save/load tests for DQN, DDPG, SAC, and trust-region algorithms. `git diff --check` passed. No commits made.

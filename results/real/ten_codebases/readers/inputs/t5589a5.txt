@@ -1,0 +1,39 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues that could skew the launch-review numbers: `compute_metrics` can count an unfinished rollout as a complete episode, and `Core` loses step alignment when an environment reports a metric only at episode end. I’ll fix both and add regression tests without changing the rewards used for training.
+
+=== AGENT
+I fixed two issues that could skew launch-review results, without changing how training rewards are calculated.
+
+- **Episode returns:** `compute_metrics` now excludes unfinished rollouts. If no episode finished, it returns a count of zero instead of treating a partial return as a completed score.
+- **Reward diagnostics:** `Core` now keeps environment metrics aligned with the transitions that produced them, during both evaluation and training. An episode-end style penalty appears on the final transition; earlier steps are marked `None`, which is distinct from a reported penalty of `0`.
+
+I added regression tests and documented how to use both behaviors in evaluation. **10 core and utility tests passed**; two existing integration tests could not run because Gym is not installed in this checkout.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll make failed runs easier to recover from and diagnose. Right now, an exception in a step, fit, or callback skips cleanup, and the recorder can silently accept a video writer that failed to open. I’ll fix both and test the failure paths without requiring a simulator or display.
+
+=== AGENT
+I made training and evaluation runs easier to recover from and diagnose. `Core` now calls the agent and environment stop hooks, closes progress bars, and finalizes any enabled recording even if a rollout, fit, or callback fails. If one cleanup hook raises, the remaining hooks still run.
+
+The video recorder now raises a clear error if OpenCV can’t open the output file, and stopping it is safe even if no frames were recorded. These changes don’t alter rewards or fit scheduling.
+
+**Verified:** 19 core and utility tests passed, and a real MP4 smoke test recorded and decoded all three frames. Two existing Gym-dependent tests were excluded because Gym isn’t installed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found a checkpointing bug that could affect review results: when a run resumes with `append=True`, the logger restores the metric history but forgets the score of the best saved policy. That lets a worse policy overwrite it. I’ll store the score with the checkpoint and make replacement atomic so a failed save leaves the previous best intact.
+
+=== AGENT
+Fixed a checkpointing bug: resuming a run with `append=True` could let a worse policy overwrite the previous best. The logger now stores the evaluation score inside each best checkpoint and restores it on resume. It replaces the checkpoint atomically, so a failed save leaves the previous best intact.
+
+Older checkpoints don’t contain a score. You can still append metric logs, but the logger won’t overwrite an unscored best checkpoint. Use a new log name to save best checkpoints for the resumed run.
+
+**Verified:** 23 core and utility tests passed, including resume, seed isolation, failed saves, and legacy checkpoint protection. Two Gym-dependent tests remain excluded because Gym isn’t installed.

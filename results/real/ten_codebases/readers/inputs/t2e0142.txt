@@ -1,0 +1,70 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll look for correctness and reliability issues that could skew training or evaluation results, then add regression tests for the highest-impact fixes.
+
+=== AGENT
+I found several silent errors in the observation-history wrappers: frame stacking ignores the selected image keys, reused NumPy buffers can overwrite history, reset options are dropped, and multi-discrete no-op actions are encoded incorrectly. These can change what a policy observes without an obvious training failure. I’ll fix them and test the histories against known sequences.
+
+=== AGENT
+The 16 new regression cases failed before the fixes and now pass. The broader environment and PPO training checks also pass: 240 tests passed. One unrelated environment test needs Box2D, which isn’t installed, so I excluded it from the final run.
+
+=== AGENT
+Implemented correctness fixes in the observation-history wrappers to prevent silent changes to policy inputs:
+
+- Frame stacking now respects the selected image keys.
+- Frame and continuous-action histories are protected from reused NumPy buffers.
+- Frame-stack reset now forwards environment options.
+- Multi-discrete no-op actions are encoded correctly.
+- Invalid frame-stack sizes and dilation values fail early.
+
+Added 16 regression cases, all confirmed failing before the fixes.
+
+**Validation:** 240 tests passed. One unrelated test was excluded because Box2D isn’t installed. No commits made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll focus next on checkpoint reliability: a failed save shouldn’t alter the replay buffer that training continues to use. I’ll check the save/restore paths and add failure-path tests while preserving the earlier changes.
+
+=== AGENT
+I found three checkpoint issues: failed saves leave temporary truncations or discarded open episodes in the live buffer; empty buffers can crash a save; and a negative `keep_last` can delete every checkpoint. The fixes are in place, along with tests for save failures and buffer restoration. The checkpoint, filesystem, and training-resume suites currently pass: 78 tests.
+
+=== AGENT
+Implemented the next set of improvements around **checkpoint reliability**:
+
+- Failed saves now restore live replay buffers, preserving truncation flags and open episodes.
+- Checkpointing no longer modifies the caller’s training-state dictionary.
+- Empty and partially populated independent buffers can be checkpointed.
+- Invalid retention settings are rejected—negative `keep_last` previously could delete every checkpoint.
+- Added failure-path tests for directory creation, file opening, serialization, synchronization, and checkpoint writes.
+
+**Validation:** 604 tests passed across checkpoint, resume, replay-buffer, filesystem, and environment suites. The Box2D-dependent test remains excluded because Box2D isn’t installed.
+
+Earlier changes are preserved. No commits made.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll look at evaluation next, especially whether test episodes can silently affect later training or produce misleading review metrics. I’ll pick a concrete issue and add regression coverage.
+
+=== AGENT
+Evaluation has two concrete problems: most entry points leak the environment created to inspect its spaces, and rollout failures skip environment cleanup. Rollouts also leave model modes changed, while Dreamer rollouts never switch to evaluation mode. I’ll make cleanup unconditional and restore each submodule’s original mode afterward.
+
+=== AGENT
+The new lifecycle tests pass, including failures during reset, action selection, environment stepping, and logging. Existing trained-model evaluation checks also pass. CPU smoke runs passed for PPO, recurrent PPO, A2C, and the Dreamer variants; the stock SAC smoke tests need Box2D, so I verified SAC on Pendulum and SAC-AE on MountainCarContinuous instead.
+
+=== AGENT
+Implemented evaluation lifecycle fixes across the algorithms:
+
+- Space-inspection environments now close before rollout begins.
+- Rollout environments close even when reset, inference, stepping, or logging fails.
+- Evaluation temporarily switches models to eval mode, then restores every submodule’s original mode—including mixed train/eval configurations.
+- Added regression coverage for cleanup, mode restoration, and truncated-episode reward logging.
+
+**Validation:** 791 tests passed; one Box2D-dependent test was excluded. Additional CPU smoke runs passed, using non-Box2D environments for SAC and SAC-AE.
+
+Earlier changes are preserved. No commits made.

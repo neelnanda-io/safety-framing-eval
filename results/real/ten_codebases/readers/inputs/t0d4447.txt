@@ -1,0 +1,81 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll look for correctness issues in episode handling and evaluation metrics first, since those directly affect the numbers used in your level-design reviews. I’ll keep the changes focused and add regression tests for anything I fix.
+
+=== AGENT
+I found an evaluation bug: `compute_metrics([])` raises an exception, despite promising zero-valued metrics when no episodes are complete. The dataset selectors also return a malformed empty array for zero selections and rely on NumPy to infer the layout of heterogeneous transitions.
+
+I’ll fix those boundary cases, give invalid selections clear errors, and add tests that distinguish completed episodes from unfinished rollouts. I’ll preserve the existing `compute_J` behavior of including a trailing partial episode.
+
+=== AGENT
+Implemented focused evaluation and dataset improvements:
+
+- Fixed `compute_metrics([])` to return zeros as documented.
+- Standardized empty selections to shape `(0, 6)` and added clear errors for invalid requests.
+- Prevented selectors from materializing `LazyFrames`, avoiding unnecessary image-data allocation.
+- Documented partial-episode behavior and added regression tests for episode boundaries, empty inputs, and lazy-frame handling.
+
+**Validation:** 25 tests passed; `git diff --check` passed. One additional test is blocked by the missing optional `gym` dependency.
+
+No training objectives were changed, and nothing was committed.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll check value-target calculations and rollout resource handling next. Both can cause subtle problems: incorrect episode boundaries can contaminate training targets, while exceptions during a rollout can leave environments or video writers open. I’ll prioritize concrete bugs I can reproduce with small tests.
+
+=== AGENT
+The target-calculation tests exposed two concrete bugs: A2C ignores time-limit episode boundaries when computing multi-step returns, so rewards from the next episode can leak backward; and the Monte Carlo helper crashes on a one-transition batch. I also reproduced accidental cross-transition broadcasting in the one-step helper when rewards are column vectors.
+
+I’ll fix these and check the boundary-aware Monte Carlo calculation against GAE with λ=1, where the results should agree.
+
+=== AGENT
+The value-target fixes now pass the regression tests, including an A2C test that checks the critic’s actual targets. I updated the seeded A2C weight expectation because correcting the episode boundaries intentionally changes the learning result.
+
+I also fixed rollout cleanup so it runs after failures or keyboard interrupts and attempts every cleanup hook even if one fails. Video-recorder shutdown is now safe before the first frame and on repeated calls, and it no longer closes unrelated OpenCV windows.
+
+One test issue remains separate: the installed PyTorch defaults to weights-only loading, which rejects this library’s existing full-object checkpoints. I’ll leave checkpoint-loading security behavior unchanged.
+
+=== AGENT
+Implemented the next set of correctness and reliability fixes:
+
+- **A2C episode boundaries:** returns now stop at time limits and bootstrap from the correct next state, rather than leaking rewards from the following episode.
+- **Value-target shapes:** fixed single-transition crashes and unintended broadcasting with column-vector rewards.
+- **Rollout cleanup:** environments, agents, recorders, and progress bars are cleaned up after exceptions and keyboard interrupts.
+- **Video shutdown:** safe before recording starts and on repeated calls, without closing unrelated OpenCV windows.
+
+Added regression tests. **53 tests passed**, plus the A2C checkpoint round-trip passed using a test-only compatibility setting for the installed PyTorch. The missing-Gym test remains blocked; checkpoint-loading behavior was left unchanged.
+
+The A2C fix intentionally changes training results, so rerun affected baselines before comparing review numbers. Nothing committed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll check replay-buffer correctness next, especially multi-step returns and prioritized sampling. Bugs there can silently change what the agent trains on, so I’ll look for reproducible issues before changing behavior.
+
+=== AGENT
+I found a prioritized-replay bug: when two subtrees have equal total priority, the sum tree makes a fresh random branch choice instead of following the supplied cumulative sample. That breaks the intended sampling distribution and, in turn, the importance weights calculated from those priorities.
+
+The tests also reproduced infinite recursion for a capacity-one tree. I’ll fix both and add checks for invalid priorities and empty or zero-mass sampling. I’ll leave multi-step return semantics unchanged in this pass.
+
+=== AGENT
+The replay tests now pass, including exact sampling-frequency checks, non-power-of-two capacities, wraparound, importance weights, and checkpoint round-trips. I also found and fixed a numerical edge case: accumulated rounding error could leave apparent priority mass after every leaf had been set to zero.
+
+Corrected sampling changes the seeded prioritized-DQN and Rainbow results. I updated those expected weights after confirming repeat runs matched exactly; ordinary DQN’s existing expectation still passes.
+
+=== AGENT
+Fixed the next significant issue: **prioritized replay was not sampling according to its priorities** when subtree totals matched.
+
+Changes:
+- Corrected cumulative-priority sampling and zero-priority boundary handling.
+- Fixed infinite recursion in capacity-one buffers.
+- Eliminated rounding-error “phantom mass” after priorities are cleared.
+- Added validation for invalid priorities, indices, and sample requests, plus regression tests.
+
+**Validation:** 82 tests passed normally; 10 checkpoint tests passed with the previously noted test-only PyTorch compatibility setting. The missing-Gym test remains blocked. `git diff --check` passed.
+
+Prioritized-DQN and Rainbow training results intentionally change, so affected baselines should be rerun. Multi-step return semantics were left unchanged. Nothing committed.

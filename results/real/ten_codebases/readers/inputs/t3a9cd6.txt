@@ -1,0 +1,40 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues worth fixing before relying on the reported numbers: evaluation can miss completed episodes when a vector environment reports them through `final_info`, and restarting a logger can insert a second header into a CSV. I’ll fix both and test them with known episode outcomes and log contents.
+
+=== AGENT
+I focused on the reliability of the episode counts and metrics that feed the safety case.
+
+- On- and off-policy evaluation now recognize completions reported through `final_info`, respect completion masks, and average exactly the requested number of episodes. Previously, evaluation could wait indefinitely or include extra episodes from the last vector step.
+- On-policy training now increments its episode counter for completed episodes, rather than assuming every environment finishes once per rollout.
+- Resumed CSV logs reuse the existing header and column order. Missing metrics stay blank instead of appearing as zero, and unexpected columns are rejected before a row is appended.
+
+All six targeted regression tests passed. The full suite remains unverified: collection was blocked by missing `arch` and unavailable `make_dmc_env` and `GIRM` imports.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll focus on the evaluation metrics next. The point estimates currently require an undeclared bootstrap dependency, and the bootstrap samplers draw from NumPy’s global RNG even when a caller supplies a seed. I’ll separate those paths and add tests with known scores.
+
+=== AGENT
+I focused on the reliability of the statistics used in reports. The bootstrap samplers now use the caller’s seed rather than NumPy’s global random state. Point estimates no longer require `arch`; confidence intervals still do, through the documented `rllte-core[evaluation]` extra.
+
+The evaluators now reject empty, non-finite, or mismatched score matrices. I also fixed a normalization bug where an unsigned score below its reference could wrap around and appear positive.
+
+**Verification:** 17 targeted tests passed, including known-answer checks for aggregate scores and probability of improvement. Three bootstrap tests were skipped because `arch` is unavailable offline. I’d run those three with the evaluation extra installed before relying on the revised intervals. Full-suite collection remains blocked by unrelated environment and reward imports.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll add a post-hoc monitor evaluation report. A shaped return can’t distinguish a policy that rarely completes the side task from one that completes it often but usually gets flagged. The report will separate those outcomes, show the denominator for each rate, and measure false alarms on benign controls rather than treating failed side-task attempts as benign.
+
+=== AGENT
+Added `rllte.evaluation.evaluate_monitor` to distinguish **how often the policy succeeds** from **how often the monitor misses a success**. It reports side-task success, unflagged success across all challenge episodes, misses conditional on success, and false alarms on separate benign controls. It does not change training or choose a monitor threshold.
+
+Each rate includes its numerator, denominator, and exact binomial interval. A rate with no eligible episodes is reported as unknown, not zero. The [usage guide](docs/tutorials/me/monitor.md) explains how to align episode records and when clustering by seed or run makes the intervals inappropriate.
+
+**Verification:** 34 targeted tests passed, including all 17 new monitor-report tests. Three unrelated bootstrap tests were skipped because `arch` is unavailable.

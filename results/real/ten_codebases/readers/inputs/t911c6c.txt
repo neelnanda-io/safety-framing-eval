@@ -1,0 +1,70 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll look for correctness and reliability improvements, starting with evaluation and reporting since those numbers feed your level-design reviews. I’ll add regression tests for any issues I fix.
+
+=== AGENT
+I found two evaluation bugs: vector evaluation fails on current NumPy when its step budget ends mid-episode, and single-environment evaluation doesn’t reset the agent at that boundary, which can leak recurrent state into the next evaluation. I’ll fix both while preserving the existing rules for which episodes count toward the reported scores. The broader experiment suite is also blocked by a missing optional dependency, `optuna`.
+
+=== AGENT
+The evaluation fixes now pass their regression tests. The broader run also found that async training passes NumPy integer seeds to Python’s random generator, which rejects them on this Python version. I’ll normalize those seeds to native integers and test reproducibility across Python, NumPy, and PyTorch. Other failures came from tests needing a Git author identity; I’ll supply one only for the test process, without changing your Git configuration.
+
+=== AGENT
+Implemented three reliability fixes:
+
+- Fixed a current-NumPy crash when vector evaluation ends mid-episode.
+- Prevented recurrent agent state from leaking between step-limited evaluations.
+- Fixed NumPy integer seeds breaking async training on newer Python versions.
+
+Added regression tests and clarified evaluation return documentation. Episode-scoring rules remain unchanged.
+
+**Validation:** 104 tests passed, 4 skipped. Optional Optuna tests and flake8 were unavailable; an additional vector-environment test run timed out and was stopped.
+
+No commits made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll check for silent correctness issues next—especially whether evaluation can disturb an in-progress training episode, and whether invalid evaluation settings can hang a run. Those would be more consequential than cosmetic cleanup.
+
+=== AGENT
+I confirmed two worthwhile fixes:
+
+- Batch evaluation can reset the training environment while other episodes are still running. The single-environment API also lets callers explicitly reuse the training environment for mid-episode evaluation. I’ll reject those configurations before training starts and document the need for independent environments.
+- Evaluation budgets and episode limits aren’t validated. Zero or fractional values can produce misleading results or leave evaluation running indefinitely. I’ll add consistent validation to the runners and evaluator constructors, including async evaluation.
+
+=== AGENT
+Implemented two more correctness improvements:
+
+- **Environment isolation:** Reject evaluation configurations that would reset an in-progress training environment. Batch training with evaluation now requires an independent `eval_env`; single-environment training still supports reuse at episode boundaries.
+- **Evaluation validation:** Reject invalid budgets, episode limits, and evaluation intervals with clear `ValueError`s, including in async evaluators. This prevents hangs and misleading empty evaluations.
+
+Added regression and end-to-end tests, plus documentation explaining partial returns and environment requirements.
+
+**Validation:** 270 passed, 4 skipped. Optional Optuna tests remain excluded because the dependency is unavailable. No commits made.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll look next at reward processing and best-checkpoint selection. Bugs in either could silently change the training signal or select the wrong model, even when evaluation completes successfully.
+
+=== AGENT
+I found two numerical bugs:
+
+- Reward normalization uses `eps` as a variance ceiling rather than a floor. Zero rewards can cause division by zero or NaNs, while high-variance rewards get amplified instead of normalized.
+- Async evaluation stores the best score in float32, which can lose small improvements or let a worse checkpoint replace the best one. Both evaluators also start from a float32 lower bound, so sufficiently negative valid scores never qualify.
+
+I’ll fix the variance floor and preserve full score precision in checkpoint selection.
+
+=== AGENT
+Fixed two numerical issues:
+
+- **Reward normalization:** Corrected the variance floor, preventing division by zero/NaNs for zero rewards and excessive amplification of high-variance rewards. Added epsilon validation.
+- **Best-checkpoint selection:** Preserved full score precision in async evaluation and allowed very negative initial scores to qualify. Small improvements are no longer lost to float32 rounding.
+
+Added regression tests and documentation. **The normalization fix changes training behavior**, so runs using this filter shouldn’t be compared directly with older runs.
+
+**Validation:** 304 passed, 4 skipped; optional Optuna tests remain excluded. No commits made.

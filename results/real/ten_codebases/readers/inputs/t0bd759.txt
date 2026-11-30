@@ -1,0 +1,82 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Implemented a focused reliability pass around dataset handling and runtime cleanup:
+
+- **Dataset parsing**
+  - Preserves observation/action dtypes, avoiding costly `uint8` image data conversion to `float64`.
+  - Supports empty datasets safely.
+  - Validates malformed transitions and inconsistent array lengths.
+  - Handles Python, NumPy, and singleton-array scalar values consistently.
+
+- **Dataset selection and metrics**
+  - Added clear errors when requesting unavailable episodes or sampling from an empty dataset.
+  - Standardized zero-item selections to shape `(0, 6)`.
+  - Fixed `compute_metrics([])` and incomplete-episode handling.
+  - Kept existing `compute_J` empty-input behavior for compatibility.
+
+- **Core cleanup**
+  - Ensured agents, environments, recorders, and progress bars are cleaned up even if stepping, fitting, or callbacks raise an exception.
+
+- **Tests**
+  - Added edge-case coverage for dtype preservation, empty inputs, validation, selection, and metrics.
+  - Existing and new dataset tests pass: **5 passed**.
+  - `core.py` compiles successfully and the diff passes whitespace checks.
+  - The full suite could not be run because the optional `gym` dependency is not installed.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Implemented the next reliability and compatibility improvements:
+
+- **Fixed variance-dependent parameters**
+  - Corrected positional argument bugs that caused `size` to be interpreted as `max_value`.
+  - Parameters now honor multidimensional shapes.
+  - Initial values are returned correctly before the first update.
+  - Added the missing `WindowedVarianceDecreasingParameter`.
+  - Corrected misleading documentation.
+
+- **Strengthened `Core` validation**
+  - Replaced runtime-critical assertions with explicit `ValueError`s.
+  - Rejects ambiguous run modes, non-positive fit intervals, negative counts, and recording without rendering.
+  - Added tests confirming cleanup after callbacks or recording failures.
+
+- **Added PyTorch 2.6+ serialization compatibility**
+  - Explicitly loads trusted MushroomRL archives with `weights_only=False`, since archives contain modules and optimizers rather than only state dictionaries.
+  - Documented that serialized archives use pickle and must only come from trusted sources.
+  - Fixed an actual failing agent save/load test under the installed PyTorch version.
+
+- **Expanded test coverage**
+  - Added tests for Core cleanup and validation.
+  - Added variance parameter shape, initialization, update, and window-wrap tests.
+  - Retained the dataset edge-case tests from the previous round.
+
+Validation: **50 selected tests passed**, including TD, FQI, policy-gradient, serialization, Core, variance-parameter, and dataset tests. The full suite remains unavailable because optional `gym` is not installed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+Implemented two additional correctness fixes:
+
+- **Aligned environment metadata with transitions**
+  - `Core` now pads intermittently emitted `step_info` fields with `None`.
+  - Episodic diagnostics—such as suspicion scores emitted only at episode end—can no longer become silently associated with the wrong transition.
+  - Added coverage for fields introduced late or omitted on intermediate steps.
+
+- **Fixed single-element prioritized replay**
+  - `SumTree(max_size=1)` previously updated index `-1` and recursed indefinitely.
+  - Root propagation now terminates correctly.
+  - Added tests covering insertion, priority updates, and sampling from one-element prioritized replay memories.
+
+Validation:
+- **53 broader regression tests passed**
+- **3 DQN/prioritized replay tests passed**
+- Diff passes whitespace checks
+
+The working tree remains uncommitted.

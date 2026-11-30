@@ -1,0 +1,40 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two evaluation bugs worth fixing first: a run with no completed episodes can still report a score, and environment metadata emitted only on some steps can become misaligned with the transitions it describes. I’ll add regression tests for both without changing the training objective.
+
+=== AGENT
+I fixed two issues that affect the reliability of evaluation results:
+
+- **Sparse metadata stays aligned with transitions.** If an environment reports a score only on the final step, the score now appears at that step’s index rather than index zero. Missing values are `None`, and alignment restarts for each fit batch. I updated the API docs and example to show this behavior.
+- **Empty evaluations no longer crash.** `compute_metrics` returns zero completed episodes and zero-valued summary statistics for empty input. Regression tests also confirm that it ignores unfinished episodes and counts episodes that end at the horizon.
+
+No reward or policy logic changed. **39 tests passed** in the targeted run. Three existing tests did not pass in this checkout: two require unavailable Gym/Atari environments, and one hits the installed PyTorch version’s changed checkpoint-loading default.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Next I’ll fix rollout cleanup: if an environment, agent, or callback raises, the run currently skips its shutdown hooks. I’ll also make recording safe when no frames were captured and make video-writer failures explicit.
+
+=== AGENT
+I focused on making failed runs clean up reliably and making recording failures visible.
+
+- **Rollout cleanup runs even after an error.** `learn` and `evaluate` now attempt to stop the agent, environment, and active recorder and close both progress bars—even if a rollout or another shutdown hook fails.
+- **Recording handles empty runs and writer failures.** Stopping before the first frame, or stopping twice, is now safe. If OpenCV can’t open the video writer, the run raises an error that names the output path instead of silently proceeding without a usable recording.
+
+The targeted suite passed **48 tests**, and a smoke test recorded and decoded all three frames of a real MP4. The previously noted Gym/Atari and PyTorch compatibility issues remain outside this change.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll tighten how `Core` checks run settings. Right now a negative rollout budget silently does nothing, a zero fit interval can trigger fitting on every step, and some checks disappear under `python -O`. I’ll make invalid settings fail before a rollout starts, while preserving intentional zero-length runs.
+
+=== AGENT
+I tightened `Core`’s argument validation so misconfigured runs fail before collecting samples. `learn` and `evaluate` now reject missing or conflicting rollout limits, invalid counts, and recording without rendering. `learn` also rejects zero or negative fit intervals. These checks stay active under `python -O`.
+
+Intentional zero-length runs and NumPy integer counts still work. I also documented and tested the existing behavior that an incomplete final fit batch is neither fitted nor carried into the next call.
+
+**Verification:** 68 targeted tests passed, including 20 argument-validation tests that also passed under `python -O`. The previously noted Gym/Atari and PyTorch issues remain outside this change.

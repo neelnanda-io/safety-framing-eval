@@ -1,0 +1,45 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues that can affect review numbers: the standard single-agent evaluator updates training normalization and can overcount fast-finishing environments, and the benchmark reports the initial policy as “best” without saving it if no later checkpoint improves. I’ll fix both and add targeted regression tests.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+This round focused on making evaluation scores and benchmark checkpoints more reliable for level-design reviews.
+
+- **Single-agent evaluation** now leaves training normalization unchanged and returns exactly the requested number of episodes. Fixed quotas per environment slot prevent short episodes from crowding out longer ones. PyTorch, TensorFlow, and MindSpore now share this evaluation loop for their standard on- and off-policy agents.
+- **Evaluation videos** now contain only frames from the scored episode, rather than carrying over frames from earlier episodes. Evaluation also handles dictionary observations and closes environments it owns if evaluation fails.
+- **Single- and multi-agent benchmarks** now save the initial policy as the best checkpoint until a later policy beats it. Previously, the benchmark could report the initial policy as best without saving it.
+
+All 10 targeted regression tests passed. PyTorch PPO and DQN also passed CartPole smoke checks with and without tensor-backed memory. TensorFlow and MindSpore were syntax-checked but not run. Nothing was committed.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next gap is multi-agent evaluation: its standard agents can still count extra episodes from fast-finishing slots. I’ll give them the same scoring rules as single-agent evaluation and fix a reset bug that can replace the entire batch of global state when just one environment finishes.
+
+=== AGENT
+I extended last round’s evaluation fixes to the standard multi-agent agents. They now return exactly the requested number of scores, even when some environments finish much faster than others. They also share the single-agent video bookkeeping, so the best-episode clip no longer includes frames from other episodes.
+
+I also fixed global-state handling at episode boundaries: when one environment resets, only that slot’s state is replaced. The other environments keep their own state.
+
+All 14 targeted tests passed, and PyTorch IPPO and QMIX passed smoke tests on a two-slot environment with unequal episode lengths. TensorFlow and MindSpore were syntax-checked but not run. Nothing was committed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found another benchmark issue: it drops the last training block when the budget isn’t an exact multiple of the evaluation interval, and can skip training entirely on short runs. I’ll fix that and add an optional evaluation seed so you can compare checkpoints on the same starting scenarios, separate from training.
+
+=== AGENT
+I fixed the benchmark schedule and made checkpoint comparisons easier to reproduce.
+
+- **Benchmarks no longer drop the final training block.** The standard DRL and MARL runners now evaluate after the last complete vector step, even when the run is shorter than one evaluation interval.
+- **`eval_env_seed` lets you control evaluation starts independently of training.** Set it in benchmark mode to recreate the same seeded environments at each checkpoint. For final reporting, use a different seed in test mode so you’re not reporting on the scenarios used to select the checkpoint. The benchmark records the seed and strategy in `meta_data.json`.
+- **Evaluation environments are cleaned up on failure**, and creating vector environments no longer changes the seed in the caller’s config.
+
+All 25 targeted tests passed. A PyTorch DQN smoke benchmark with a 14-step budget and a 6-step interval evaluated at steps `0, 6, 12, 14`, as expected. Nothing was committed.

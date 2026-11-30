@@ -1,0 +1,72 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+Implemented two reliability improvements:
+
+- **Fixed n-step replay handling at episode boundaries**
+  - Terminal transitions are no longer discarded when fewer than `n` steps remain.
+  - Discounted returns truncate correctly at episode end.
+  - Returns never cross episode boundaries.
+  - Applied consistently to standard and prioritized replay memory.
+  - Added regression tests covering terminal, incomplete, and multi-episode cases.
+
+- **Fixed empty/incomplete dataset metrics**
+  - `compute_metrics([])` no longer raises an unbound-local error.
+  - Datasets without a completed episode now correctly return zero metrics.
+
+Validation:
+- Added 5 replay-memory tests and 1 dataset edge-case test.
+- All 6 focused tests pass.
+- Broader tests are blocked by the unavailable optional `gym` dependency.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Implemented the next reliability and compatibility improvements:
+
+- **PyTorch 2.6 checkpoint compatibility**
+  - Explicitly loads full optimizer/module objects with `weights_only=False`.
+  - Fixes PPO and other agent checkpoint loading under newer PyTorch versions.
+  - Documents that Mushroom checkpoints must be treated as trusted inputs.
+
+- **NumPy compatibility for LQR gradients**
+  - Removed invalid assignment of `(n, 1)` arrays into `(n,)` slices.
+  - Fixes the LQR gradient tests on newer NumPy versions.
+
+- **More robust numerical gradients**
+  - Supports integer-valued parameter arrays without silently truncating gradients.
+  - Handles singleton array outputs correctly.
+  - Produces clear errors for vector-valued functions and non-vector parameters.
+
+- **Replay-memory input validation**
+  - Rejects impossible capacity configurations.
+  - Gives clear errors when sampling empty memories or requesting invalid sample counts.
+  - Validates prioritized-replay priority lengths, finiteness, and non-negativity.
+
+- **Additional regression tests**
+  - Added numerical-gradient and replay-memory edge-case coverage.
+
+Validation: **62 targeted tests pass**, including serialization, policy optimization, replay memory, dataset utilities, LQR solvers, distributions, features, and approximators.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+Implemented two further replay-memory correctness fixes:
+
+- **N-step returns now span consecutive `add()` calls**
+  - Previously, the final `n-1` transitions of every training batch were discarded unless an episode ended there.
+  - This was especially harmful when `Core` fitted on short fixed-size chunks.
+  - Both standard and prioritized replay now retain unresolved transitions and complete them when subsequent data arrives.
+  - Pending transitions survive full checkpoint save/load.
+
+- **Corrected prioritized replay’s sum-tree traversal**
+  - Equal-priority subtrees were selected randomly rather than according to the sampled cumulative-priority interval.
+  - This biased which leaves were sampled within those subtrees.
+  - Traversal now follows the standard cumulative interval algorithm.
+
+I added regression tests for chunked n-step returns, retained priorities, serialization, and exact sum-tree interval selection. Deterministic DQN/Rainbow baselines were updated for the corrected sampling behavior.
+
+Validation: **87 targeted tests pass**, including all DQN variants and the broader solver, replay, serialization, distribution, feature, approximator, and policy-search coverage.

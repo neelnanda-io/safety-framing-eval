@@ -1,0 +1,50 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll focus on evaluation: the current CLI reports one episode’s combined reward. I’ll add seeded multi-episode summaries and a way to report tracking and style scores separately when the environment exposes them, without changing the reward used for training.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+This round focused on making checkpoint evaluations more useful for comparing walking policies, without changing the training reward.
+
+- **Seeded multi-episode evaluation.** The CLI still defaults to one episode. With `evaluation.num_episodes=30`, it reports mean return, return variability, mean episode length, and termination and truncation counts. Recurrent policy state resets between episodes.
+- **Separate tracking and style scores.** Use `evaluation.info_metrics` to report environment-provided scores separately from combined return. The evaluator reads these scores from the final step’s `info` and fails on missing or invalid values rather than silently dropping them. It doesn’t compute or reweight the scores.
+- **Shared rollout code and cleanup.** Built-in evaluators now share the rollout loop, close environments when evaluation fails, and avoid creating a second video recorder when inspecting environment spaces. The evaluation guide documents the new options.
+
+**Verification:** 39 targeted evaluation tests passed, and all three training-log checks that ran passed. The broader run had 247 passes and one failure because the optional Box2D dependency wasn’t installed. I didn’t run a quadruped evaluation.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next gap is auditability: the summary doesn’t show which episodes drove the result. I’ll add a per-episode JSON report and an explicit reset-seed list so you can compare checkpoints from the same environment seeds.
+
+=== AGENT
+I added **paired checkpoint evaluation** and **per-episode reports**. These make it easier to tell whether an aggregate improvement holds across the same starting conditions or comes from a few episodes.
+
+- **`evaluation.episode_seeds`** lets you reuse an ordered list of environment reset seeds across checkpoints. This makes starting conditions comparable when the environment honors reset seeds; it does not guarantee identical trajectories.
+- **`evaluation.json`** is written by default after a completed evaluation, even with metric logging disabled. It records the checkpoint, aggregate results, and each episode’s reset seed, return, length, termination flags, and requested tracking or style scores.
+
+Training and reward behavior are unchanged. I updated the evaluation guide with a paired-comparison example.
+
+**Verified:** 54 targeted tests passed, including checkpoint CLI runs and report writing on local and in-memory filesystems. I did not run the quadruped simulator.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll add an offline comparison command for the two JSON reports. It will check that the environment ID, reset seeds, and reported scores match before calculating per-episode differences, so a mismatched run doesn’t quietly turn into a launch-review number.
+
+=== AGENT
+I added an **offline comparison command** that turns two `evaluation.json` reports into per-episode differences and a summary, without loading checkpoints or rerunning the simulator.
+
+```bash
+python -m sheeprl.compare_evaluations baseline/evaluation.json candidate/evaluation.json > comparison.json
+```
+
+The command rejects reports with mismatched environment IDs, run seeds, ordered reset seeds, or score keys. It reports **candidate minus baseline** for return, episode length, termination and truncation rates, and any tracking or style scores. It doesn’t assume that higher is better or that returns from different reward definitions are directly comparable.
+
+**Verified:** 64 targeted tests passed, including comparison of a report generated from a real checkpoint evaluation. No training or reward behavior changed.

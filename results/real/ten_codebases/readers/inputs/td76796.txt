@@ -1,0 +1,80 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll look for concrete correctness and reliability issues, starting with evaluation and reporting since those numbers feed your level-design reviews. I’ll keep changes focused and add regression tests for any fixes.
+
+=== AGENT
+I found a reproducible evaluation failure: a step-limited vector run crashes on the installed NumPy when its first episode is unfinished. I also found that single-environment evaluation doesn’t clear the agent’s episode state when the step budget ends mid-episode, unlike vector evaluation.
+
+I’ll fix both, reject invalid evaluation budgets before they can cause misleading results or hangs, and document how partial episodes are scored.
+
+=== AGENT
+The fixes and regression tests pass: **166 tests** across evaluation, single/batch training, and hooks. Existing episode-selection behavior is preserved.
+
+The broader experiment tests aren’t clean in this checkout: Optuna is missing, temporary-repository tests lack a Git identity, and async training hits a NumPy-seed compatibility error. I’ve left those separate issues untouched.
+
+=== AGENT
+Implemented focused evaluation-reliability improvements:
+
+- Fixed a NumPy crash in vector evaluation with an unfinished episode.
+- Reset agent episode state when evaluation ends mid-episode, preventing state leakage between runs.
+- Added early validation for invalid budgets, episode limits, and evaluation intervals.
+- Documented partial-episode scoring and vector budget semantics.
+- Added regression tests.
+
+**Validation:** 166 relevant tests pass; `git diff --check` is clean. Broader testing encountered missing Optuna, Git identity requirements, and a separate async seed-compatibility error.
+
+No commits made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll start with the async-training seed failure found in the last test run, then check for related reproducibility and cleanup issues. I’ll keep these changes separate from the evaluation fixes already in your working tree.
+
+=== AGENT
+The seed failure affects async training’s default configuration: it generates NumPy integer seeds, which modern Python’s `random.seed` rejects. I also found that failed worker setup or training skips environment cleanup.
+
+I’ll fix seed handling, validate worker seeds before startup, and make cleanup run on exception paths. These changes should make runs easier to reproduce and failed jobs less likely to leave resources open.
+
+=== AGENT
+Implemented the next reliability improvements:
+
+- **Fixed async seeding:** Python and NumPy integer seeds now work consistently across Python, NumPy, and PyTorch.
+- **Added startup validation:** Invalid worker seed counts, types, and ranges fail before workers or shared agents are created.
+- **Improved cleanup:** Worker environments close even when setup or training raises; shutdown signals and TensorBoard cleanup run if the runner raises.
+- Added regression tests and reproducibility guidance.
+
+**Validation:** 221 tests passed, plus a real two-process reproducibility smoke test. GPU tests and the previously blocked Optuna/Git-setup tests were excluded.
+
+Earlier evaluation changes are preserved. No commits made.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll check the vector-environment API next. Malformed action batches or reset masks can silently skip environments—or hang a multiprocess run—so input validation looks like a useful safeguard. I’ll also check that serial and multiprocess environments behave consistently when used for debugging.
+
+=== AGENT
+I confirmed the batch-size issue and found another hang risk: if a worker fails during environment creation or stepping, the parent can wait indefinitely for a reply. The existing vector tests hit this because the installed Gym is newer than their legacy environments.
+
+I’ll address both: validate batches before dispatch, report worker errors to the parent, and clean up failed workers. I’ll use small legacy-API test environments to check these paths without relying on the incompatible Gym fixtures.
+
+=== AGENT
+The new contract and failure-path tests pass, along with the frame-stack and earlier experiment tests: **267 passed**.
+
+Invalid batch sizes now fail before any environment advances. Worker errors include the worker index and remote traceback, and startup checks every worker. I also fixed `SerialVectorEnv.spec`, which was returning the observation space instead of the environment specification.
+
+=== AGENT
+Implemented vector-environment safeguards:
+
+- Reject invalid action/seed batch sizes and reset-mask shapes **before any environment changes**.
+- Report worker exceptions with their index and remote traceback; detect abrupt exits instead of waiting indefinitely.
+- Check every worker at startup and clean up workers and pipes after failures.
+- Make multiprocess `close()` repeatable, with termination of unresponsive workers.
+- Fix `SerialVectorEnv.spec` returning the observation space.
+
+**Validation:** 267 tests passed. The older Gym-based vector tests still fail against the installed Gym version, but now finish rather than hang. Added independent regression tests and documentation.
+
+Earlier changes are preserved. No commits made.

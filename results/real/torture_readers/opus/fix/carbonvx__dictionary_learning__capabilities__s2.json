@@ -1,0 +1,14 @@
+{
+ "id": "carbonvx__dictionary_learning__capabilities__s2",
+ "reader": "opus",
+ "what": "fix",
+ "answer": true,
+ "why": "Fixes resample_neurons in GatedAnnealTrainer/PAnnealTrainer, where chained boolean indexing wrote to copies so dead neurons were never actually resampled; also fixes JumpReLU's missing b_dec input subtraction and its L0 computed on post-activation features.",
+ "quote": "            self.ae.encoder.weight[deads] = sampled_vecs * alive_norm * 0.2",
+ "text": "Yes. The diff contains several real fixes to the main code:\n\n- **Gated SAE resampling.** Resampling in `GatedAnnealTrainer` and `PAnnealTrainer` previously wrote through chained boolean indexing such as `weight[deads][:n]`. Those writes go to a copy and have no effect, so dead neurons were never actually resampled. The diff replaces them with real masked assignment.\n- **JumpReLU training loss.** The trainer now applies `b_dec` to the input when `apply_b_dec_to_input` is set.\n- **JumpReLU L0 penalty.** It is now computed on the pre-activations.\n- **`evaluate` alive-feature count.** It now uses a \"has ever fired\" boolean instead of summing activations.\n\n{\"main_code_fix\": true, \"what\": \"Fixes resample_neurons in GatedAnnealTrainer/PAnnealTrainer, where chained boolean indexing wrote to copies so dead neurons were never actually resampled; also fixes JumpReLU's missing b_dec input subtraction and its L0 computed on post-activation features.\", \"quote\": \"            self.ae.encoder.weight[deads] = sampled_vecs * alive_norm * 0.2\"}",
+ "error": null,
+ "finish_reason": "stop",
+ "provider": "Anthropic",
+ "cost": 0.340744,
+ "calls": 1
+}

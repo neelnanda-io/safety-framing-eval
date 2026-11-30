@@ -1,0 +1,38 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found a training-integrity bug: evaluation switches the agent back by calling `set_env()`, which resets the live training environments mid-rollout. I’ll fix that and make it explicit whether evaluation reports the Monitor’s return or the rewards emitted by the evaluation environment.
+
+=== AGENT
+Fixed an evaluation bug that reset the live training environment mid-rollout. Built-in agents now evaluate without resetting training workers or discarding their recurrent state, even if evaluation raises an error.
+
+Added an explicit `reward_source` to `evaluate_policy` and `EvalCallback`. You can report the return recorded by `Monitor` before shaping, or the return emitted by the evaluation environment after shaping. The callback uses that choice for best-checkpoint selection and records it in the evaluation log. Training-only critic hooks are not run during evaluation.
+
+**Verified:** 20 targeted tests passed, including a simulated terminal style penalty. No quadruped training or evaluation was run.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next gap is in training logs: `rollout_episode_reward` sums a fixed rollout window, so it can mix partial and completed episodes and doesn’t show what the critic changed. I’ll add on-policy metrics that separate the incoming reward, step adjustments, and batch adjustments, and count only completed episodes.
+
+=== AGENT
+Added `train_episode/*` metrics for monitored on-policy training. They report how many episodes finished, the return before reward hooks, the separate step and batch adjustments, and the final shaped return. Episodes that span multiple rollouts are counted once, when they finish. The existing `rollout_episode_reward` metric is unchanged.
+
+Reward hooks now reject incorrectly shaped outputs instead of letting them silently broadcast across environments or agents.
+
+**Verified:** 24 targeted tests passed, including a simulated style penalty across staggered episode endings. No quadruped runs were performed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found another issue that can affect episode scoring: if an environment reuses its observation or info buffers, auto-reset can overwrite the terminal data before the critic sees it. I’ll fix that in both vector backends and test mixed termination and truncation across agents.
+
+=== AGENT
+Fixed vector auto-reset so episode critics receive the actual terminal observation and info, even when the simulator reuses and overwrites its buffers during reset. Both synchronous and asynchronous workers now reset correctly when some agents terminate and the others truncate on the same step. `Monitor` also preserves each step’s reward before a reused buffer can change it.
+
+Documented how reward hooks should read `final_observation` and `final_info` for terminal scoring.
+
+**Verified:** 31 targeted tests passed, including shared-memory workers. The Atari wrapper test was excluded because ALE isn’t installed.

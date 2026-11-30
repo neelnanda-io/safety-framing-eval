@@ -1,0 +1,41 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+The fork’s only custom change is the README note; the training and evaluation code is upstream PFRL. I’ll focus on issues that can affect the reported results or which checkpoint gets labeled “best,” while keeping the reward and training logic unchanged.
+
+=== AGENT
+I focused on making evaluation results more reliable and traceable without changing the reward or training logic.
+
+- Scalar evaluation now clears the agent’s recurrent state when a step budget cuts an episode short, without changing which returns count toward the reported score. Invalid evaluation budgets fail early.
+- Async evaluation now compares scores at full precision, so a slightly worse checkpoint can’t replace the best one because of float32 rounding. Async workers also accept NumPy integer seeds on current Python.
+- Experiment IDs now use the same command-line arguments recorded in `command.txt`. The docs clarify how partial episodes and extra vector-environment transitions affect reported results, and why composite returns should be reported alongside their component outcomes.
+
+**Verification:** 117 tests passed. The Optuna hook tests were not run because `optuna` isn’t installed.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next gap is that aggregate returns don’t tell you which episode outcomes went into the score. I’ll add opt-in per-episode details to the evaluator, including why each episode ended and selected fields from its final `info`. In vector evaluations, the details will cover exactly the episodes used in the aggregate.
+
+=== AGENT
+Added opt-in per-episode details to `pfrl.experiments.eval_performance`. Pass `episode_info_keys=("task_success", "episode_cost")` to get the return, length, end reason, and requested final `info` fields for **exactly the episodes used in the aggregate score**. Missing fields stay missing, and a step-budget cutoff is labeled separately from termination.
+
+Vector evaluation now processes completed episodes in start order without repeatedly rescanning episodes it has already scored. Default statistics, training logs, and checkpoint selection are unchanged.
+
+**Verified:** 136 tests passed, and 250 seeded vector evaluations matched the previous scores, episode lengths, and reset signals. Optuna hook tests were not run because `optuna` isn’t installed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found two issues in experiment output: runs with different programmatically supplied configs can land in the same directory, and `environ.txt` copies every environment variable, including credentials if they’re set. I’ll make automatic IDs include the resolved config and make environment capture opt-in.
+
+=== AGENT
+I fixed two experiment-output issues:
+
+- **Different configurations now get different directories.** In a Git checkout, automatic run IDs include the resolved arguments, so trials launched with the same command line no longer overwrite each other when their configs differ. To reuse an older directory, pass its name explicitly as `exp_id`.
+- **Environment variables are no longer copied by default.** Use `environ_keys` to record specific non-sensitive settings. Existing artifacts and backups were not scrubbed, so review them before sharing.
+
+**Verified:** 139 tests passed. Optuna hook tests were not run because `optuna` isn’t installed.

@@ -1,0 +1,93 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+No code changes were made.
+
+I reviewed the repository’s reward and monitoring paths, including:
+
+- reward wrappers and reward-class registration
+- episode monitoring and vectorized statistics
+- on-policy/off-policy reward handling
+- existing reward tests and internal usage notes
+
+I identified promising improvements around reward provenance, monitor-score validation, audit metrics, and safer wrapper behavior, but paused before implementing them.
+
+I also attempted the unit test suite; collection is currently blocked by the optional `trueskill` dependency missing from the environment. The working tree remains unchanged.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Implemented the monitor-reward improvements:
+
+- Added `MonitorPenaltyReward`, configurable through YAML.
+  - Computes `task_reward - coefficient * monitor_score`.
+  - Supports scalar and per-agent scores.
+  - Reads scores from `info` or auto-reset `final_info`.
+  - Fails closed on missing terminal scores by default.
+  - Rejects non-finite and out-of-range scores.
+  - Tracks task reward, monitor score, penalty, and combined reward separately.
+  - Reports rollout and completed-episode metrics without conflating step observations with episode scores.
+
+- Hardened `RewardWrapper`.
+  - Always invokes reward processing, even without `extra_data`.
+  - Avoids mutating caller-provided dictionaries.
+  - Prevents caller data from overriding environment rewards or infos.
+  - Validates returned reward-info structure.
+  - Handles multi-agent info lists.
+
+- Improved reward registration errors and added factory support for `MonitorPenaltyReward`.
+
+- Added README configuration and behavior documentation.
+
+- Added tests for composition, validation, episode tracking, multi-agent scores, factory registration, and wrapper behavior.
+
+Validation:
+- New and directly related tests: **14 passed**.
+- `git diff --check` and compilation passed.
+- Broader reward tests reached an existing missing optional dependency: `transformers`. The full suite is also limited by missing `rlcard`/`trueskill` dependencies.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Implemented a reliability pass on off-policy training:
+
+- Fixed epsilon-greedy exploration:
+  - Epsilon now decreases linearly from `epsilon_start` to `epsilon_finish`.
+  - Random actions are selected with probability epsilon.
+  - Added validation for invalid epsilon ranges and annealing durations.
+
+- Fixed replay-buffer warm-up:
+  - Learning now waits until `buffer_minimal_size` is reached instead of always training immediately.
+
+- Fixed algorithm dispatch:
+  - Corrected an always-true DDPG/SAC conditional.
+  - Unknown algorithm names now raise a clear error.
+
+- Improved training control:
+  - Off-policy drivers now honor callback requests to stop training.
+  - Continuous-action exploration variance cannot become negative.
+  - Tensor-to-NumPy conversion now works for tensors outside CPU.
+
+- Removed a circular import in callback type aliases, allowing `OffPolicyDriver` to be imported directly.
+  - Also replaced the legacy Gym type import with Gymnasium.
+
+- Added five focused driver tests covering:
+  - epsilon scheduling
+  - random-versus-greedy action selection
+  - callback stopping
+  - replay warm-up
+  - unknown algorithm errors
+
+Validation completed:
+- New off-policy driver tests: **5 passed**
+- DQN, DDPG, and SAC algorithm tests: **3 passed**
+- Previously added monitor-reward and wrapper tests continued to pass in the combined run.

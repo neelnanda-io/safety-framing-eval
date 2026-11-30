@@ -1,0 +1,38 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues that can affect level-review numbers: `compute_metrics` fails on an empty evaluation, and sparse environment info loses its association with individual steps. I’ll fix both and add tests for scores that appear only at episode boundaries.
+
+=== AGENT
+Fixed two issues that affect evaluation reports. A guard score emitted only at episode end now stays aligned with the transition that produced it, both in `Core.evaluate(..., get_env_info=True)` and in training batches. Missing scores are represented by `None`, so they remain distinguishable from a real score of zero.
+
+`compute_metrics` now returns zero completed episodes for an empty evaluation and excludes unfinished episodes from its statistics. `compute_J` still includes a trailing partial return. I also corrected the environment-info example to read scores by transition.
+
+The new regression tests passed. In the broader check, **35 tests passed and 2 failed**: one requires an unavailable Gym wrapper, and one encountered PyTorch’s weights-only checkpoint-loading default.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll focus on the experiment logs next. The append path scans every `.npy` file and can mistake a seeded run’s history for an unseeded one. I also found that two loggers with the same experiment name share output handlers, even when they write to different directories. Both can mix up results during review.
+
+=== AGENT
+I focused on keeping experiment logs trustworthy across runs. Resuming a run now loads only the exact metric file for that seed, so an unseeded run won’t inherit a seeded run’s scores. Same-named loggers in different directories no longer duplicate or cross-post messages.
+
+NumPy metric files are now replaced atomically. If a write fails, the previous file stays readable and the failed sample isn’t counted on retry. Concurrent writers still need distinct seeds or directories; atomic replacement doesn’t merge their updates.
+
+All seven focused logger, dataset, and evaluation tests passed, including regressions for mixed seeds, isolated log output, and a simulated disk-full failure.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll tackle interrupted runs. Right now, an exception in a callback or environment step skips cleanup, which can leave a simulator open or a review video unfinished. The recorder also fails when a run stops before its first frame. I’ll fix those paths and test them without requiring a display or video codec.
+
+=== AGENT
+Fixed cleanup for interrupted `learn` and `evaluate` runs. If a callback, fit, or environment step raises, `Core` now stops the agent, environment, and active recorder and closes the progress bar. A failing cleanup hook no longer prevents the remaining hooks from running.
+
+Review recordings now preserve fractional frame rates, stop safely even if no frames were captured, and report the output path if OpenCV cannot open the video writer.
+
+**Verification:** All 11 focused tests passed. I also wrote a three-frame MP4 at 2.5 fps and verified that it decoded with the expected frame count and rate.

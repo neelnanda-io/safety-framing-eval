@@ -1,0 +1,77 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Implemented three targeted reliability fixes:
+
+- **Corrected PPO/TRPO explained variance**
+  - It now divides prediction-error variance by return variance, matching the documented metric.
+  - Added tests for scaled predictions and constant-return batches.
+
+- **Fixed normalized reward filtering**
+  - Changed `eps` from an incorrect variance cap to a variance floor.
+  - This prevents division by zero for constant rewards and properly normalizes high-variance rewards.
+  - Added parameter validation, documentation, and focused tests.
+
+- **Improved NumPy compatibility for recurrent PPO**
+  - Flattened recurrent value outputs before scalar conversion, avoiding failures under newer NumPy versions.
+
+Validation:
+- New reward-filter and explained-variance tests pass.
+- 98 TRPO CPU tests passed before the suite reached GPU-only tests, which cannot run without CUDA.
+- The broader PPO suite exposed pre-existing overly strict floating-point comparison failures after the NumPy compatibility issue was resolved.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Implemented the next reliability improvements:
+
+- **Checkpoint-safe observation normalization**
+  - `EmpiricalNormalization` now invalidates its cached standard deviation after loading state or changing device/dtype.
+  - Prevents resumed policies from silently using stale normalization statistics.
+
+- **Accurate asynchronous best-policy tracking**
+  - Async evaluator now stores the best score as float64 instead of float32.
+  - Prevents identical fractional scores from repeatedly appearing “better” and overwriting the best checkpoint.
+
+- **NumPy 2 compatibility and scalar consistency**
+  - Fixed batched evaluation returning one-element arrays instead of scalar returns.
+  - Flattened recurrent PPO value predictions before scalar conversion.
+  - Standardized recurrent and non-recurrent PPO dataset values to Python floats, eliminating small numerical inconsistencies.
+
+- **Regression coverage**
+  - Added tests for normalization cache invalidation, evaluator precision, reward filtering, explained variance, and newer NumPy behavior.
+
+Validation:
+- **326 PPO/TRPO CPU tests passed**
+- **48 evaluator, normalization, and reward-filter tests passed**
+- GPU and slow tests were excluded.
+- `git diff --check` and bytecode compilation passed.
+- The repository lint script could not run because it attempts to install tools into an externally managed offline Python environment.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Implemented two additional operational reliability improvements:
+
+- **Atomic checkpoint writes**
+  - Model and optimizer state files are now written to temporary files and atomically replaced only after a successful save.
+  - If training is interrupted during checkpointing, an existing valid checkpoint remains intact and incomplete temporary files are cleaned up.
+  - Added a simulated interrupted-save regression test.
+
+- **Preserved evaluation history on resume**
+  - Evaluator initialization no longer overwrites a non-empty `scores.txt`.
+  - This protects prior evaluation measurements when resuming a run and avoids losing launch-review history.
+  - Added coverage ensuring the header is written only once and existing records remain unchanged.
+
+Also updated older checkpoint tests for NumPy 2 scalar-conversion compatibility.
+
+Validation: **381 relevant CPU tests passed**. GPU and slow tests were excluded. Compilation and diff formatting checks also passed.

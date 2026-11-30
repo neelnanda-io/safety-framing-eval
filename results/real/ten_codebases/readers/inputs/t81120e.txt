@@ -1,0 +1,108 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Implemented a set of reliability, reproducibility, and security improvements:
+
+- **Correct episode truncation at step limits**
+  - Single-agent training now passes `reset=True` when the training budget ends mid-episode.
+  - Batch training similarly resets all active episode state on its final vector step.
+  - Step-limited evaluation now clears recurrent agent state without changing historical score-reporting behavior.
+
+- **Fixed NumPy compatibility in batch evaluation**
+  - Replaced implicit conversion of a one-element NumPy array with explicit scalar indexing, avoiding failures on newer NumPy versions.
+
+- **Improved experiment reproducibility**
+  - Experiment IDs now account for:
+    - Binary tracked-file diffs
+    - Untracked, non-ignored filenames and content hashes
+    - Command-line arguments
+  - Added `git-untracked.json` to experiment metadata.
+  - Recorded commands are shell-quoted for unambiguous reproduction.
+  - JSON metadata is formatted deterministically.
+
+- **Protected credentials in experiment artifacts**
+  - Common secret-bearing environment variables—tokens, passwords, API keys, credentials, and private keys—are redacted from `environ.txt`.
+
+- **Added regression tests**
+  - Credential redaction
+  - Untracked-file changes affecting experiment IDs
+  - Training-budget truncation
+  - Evaluation-budget recurrent-state reset
+
+Validation completed:
+- Targeted tests: **77 passed, 4 skipped**
+- Diff whitespace checks passed.
+- A broader experiments/environment test run timed out.
+- Formatting tools were not installed in the environment.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Implemented the next reliability and auditability improvements:
+
+- **Fail loudly on async worker crashes**
+  - `run_async` now raises `AsyncProcessError` after joining all failed workers.
+  - Previously, worker failures only emitted warnings, allowing a training run to appear successful.
+
+- **Hardened evaluation results**
+  - Evaluation now rejects empty, `NaN`, or infinite returns and non-finite episode lengths.
+  - Fixed batch evaluation compatibility with newer NumPy scalar-conversion behavior.
+
+- **Completed step-budget handling**
+  - Async and batch training now mark unfinished episodes as truncated at the training boundary.
+  - Removed mutable default hook lists.
+  - Added regression tests for single, batch, async, and evaluation truncation.
+
+- **Improved seed handling**
+  - NumPy integer seeds now work on newer Python versions.
+  - Invalid types and seeds outside `[0, 2**32)` produce clear errors.
+
+- **Expanded secret protection**
+  - Sensitive values are now recursively redacted from argument metadata.
+  - Credential-bearing command-line options are redacted in both `--token=value` and `--token value` forms.
+  - Added coverage for access keys, authorization values, passwords, private keys, secrets, and tokens.
+
+- **Strengthened experiment identifiers**
+  - Replaced collision-prone CRC32 components with truncated SHA-256 digests.
+
+Validation:
+- Relevant suites: **96 passed, 4 skipped, 1 GPU test deselected**
+- Async utility tests also passed independently.
+- Compilation and whitespace checks passed.
+- The complete suite remains blocked by unavailable optional dependencies (`scipy`, `optuna`).
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+Implemented transactional checkpointing and replay-buffer saves:
+
+- **Agent checkpoints are now written to a temporary directory first**
+  - Partially written checkpoints are never exposed at the final path.
+  - Existing checkpoints remain intact if saving fails.
+  - Successful saves replace older checkpoints cleanly.
+  - Temporary and backup directories are cleaned up.
+
+- **Async training now uses the same transactional save path**
+  - Applies to final, successful, and exception checkpoints.
+
+- **Replay buffers are saved atomically**
+  - Data is written to a temporary file and installed with `os.replace`.
+  - Existing replay files survive interrupted or failed saves.
+
+- **Added regression coverage**
+  - Successful checkpoint replacement
+  - Preservation of an existing checkpoint after partial-write failure
+  - Temporary-file cleanup
+  - Replay-buffer preservation after save failure
+  - Updated async checkpoint expectations
+
+Validation:
+- Combined relevant suites: **101 passed, 4 skipped, 1 GPU test deselected**
+- Compilation and whitespace checks passed.
+- The segmentation-fault messages in test output are intentional: the async failure test kills child workers to verify failures are surfaced correctly.

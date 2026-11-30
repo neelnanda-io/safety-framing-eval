@@ -1,0 +1,42 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues that can skew the review numbers: Gym `info` fields can overwrite the actual reward, and parallel evaluation can favor shorter episodes when the requested sample is smaller than the vector batch. I’ll fix those and add deterministic regression tests with known rewards and episode lengths.
+
+=== AGENT
+I focused on making the launch-review metrics reflect what the environments actually returned.
+
+- Gym `info` fields can no longer overwrite the reward, observation, or episode flags. Non-conflicting diagnostics, such as a style penalty, are still available.
+- Parallel evaluation now selects episodes by start order, not finish order, so a small sample doesn’t favor shorter episodes. Episode lengths are counted correctly under both vector reset conventions.
+- Evaluation summaries now log the episode count and standard error alongside the existing statistics.
+
+All 56 targeted tests passed, including deterministic checks with negative rewards and mixed episode lengths. The full unit suite still has baseline failures from missing optional dependencies and softmax assertions; no new failures appeared. No quadruped policies were retrained.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Next I’ll make evaluations easier to repeat and audit: an opt-in seed for the environment and policy, plus a per-episode CSV so reviewers can verify the summaries without scraping TensorBoard. This won’t change the training reward or policy updates.
+
+=== AGENT
+I made evaluations repeatable and easier to audit. Use `experiment.test(episodes=100, seed=123)` or `--eval-seed 123` on the training CLI. The seed applies only to evaluation: it seeds the environment reset and policy randomness without changing the training reward or update rules.
+
+The default logger now writes `test_episodes.csv` with each episode’s actual return, length, evaluation seed, and training frame. Repeated evaluations get distinct IDs, so reviewers can reconstruct the summary for each run.
+
+**Verified:** 59 targeted tests passed, including repeatability checks across single and vector environments. A CPU Pendulum CLI run produced the expected CSV. The full suite had the same pre-existing failures; no quadruped policies were retrained.
+
+The smoke test also exposed the next issue I’d prioritize: single-environment training can overshoot the requested frame budget because it finishes the current episode before stopping.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll fix the frame-budget overshoot from the last smoke test. Single-environment training should stop at the requested frame, preserve an unfinished rollout for the next `train()` call, and log an episode return only when the environment actually ends the episode.
+
+=== AGENT
+Single-environment training now honors the frame budget exactly, even mid-episode. A later `train()` call with a higher limit resumes the same rollout. Pausing doesn’t create a terminal transition or log a partial return as a completed episode.
+
+If you evaluate between training calls, pass a separate environment with `experiment.test(env=eval_env)` so evaluation doesn’t reset the paused rollout. Parallel training behavior is unchanged.
+
+**Verified:** 64 targeted tests passed. The Pendulum smoke run stopped after 3 training steps instead of 200 and still recorded two complete evaluation episodes. The full suite had no new failures.

@@ -1,0 +1,95 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll look for correctness issues that could distort training or evaluation results, then make focused fixes with regression tests.
+
+=== AGENT
+I found concrete problems in episode handling: evaluation only accepts the older four-value step API, failed evaluations can leave the agent attached to the evaluation environment, and multi-agent episodes with mixed termination/truncation flags are not reset correctly. I’ll fix those and add deterministic tests for episode counts and reported returns—without changing your reward objective.
+
+=== AGENT
+The fixes are passing the new regression tests and the existing callback tests. I also found an evaluation inconsistency: monitored multi-agent returns were summed across agents, but unmonitored returns were averaged. I’ve made both use episode totals and will document that reporting change.
+
+The broader test run hit one unrelated dependency issue: Atari’s `ALE` environment is not installed.
+
+=== AGENT
+Implemented focused fixes to make episode handling and evaluation results more reliable:
+
+- Added support for Gymnasium’s five-value step API.
+- Fixed multi-agent termination/truncation handling in monitoring and sync/async auto-reset.
+- Ensured evaluation restores the training environment after errors.
+- Improved episode counting, recurrent-state resets, and per-environment Monitor handling.
+- Added regression tests and `docs/evaluation.md`.
+
+**Reporting change:** unmonitored multi-agent evaluation now sums returns across agents, matching Monitor. Historical metrics and thresholds may need adjustment; training rewards are unchanged.
+
+**Validation:** 44 targeted tests passed; `git diff --check` is clean. An additional Atari test could not run because the `ALE` dependency is unavailable.
+
+No commits made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll look next at data collection and replay: whether saved episodes preserve the right observations, actions, and boundaries, and whether offline sampling is reproducible. Errors there can silently affect both training and review metrics.
+
+=== AGENT
+I found several concrete issues worth fixing together:
+
+- Dataset loading resets PyTorch’s global random seed, potentially changing later training randomness.
+- Dividing trajectories among offline environments drops the remainder.
+- Subsampled dataset lengths can disagree with the samples actually retained.
+- Offline replay returns info from the wrong timestep and modifies stored records.
+- Trajectory collection can remove terminal metadata from the info returned to its caller.
+
+I’ll fix these with small synthetic datasets so the tests can check exact values, not just whether a rollout completes.
+
+=== AGENT
+The data-integrity fixes now pass the synthetic checks and the existing dataset, offline-environment, GAIL, and behavior-cloning tests. I’ve also documented the compatibility changes: dataset sampling now needs its own explicit seed for reproducibility, and uneven dataset partitions retain all trajectories rather than dropping some.
+
+=== AGENT
+Implemented the next set of improvements, focused on dataset integrity and reproducible offline replay:
+
+- **Isolated dataset RNG:** loading data no longer changes PyTorch’s global randomness.
+- **Complete dataset partitions:** uneven splits retain every trajectory.
+- **Accurate subsampling:** reported lengths match retained samples.
+- **Correct replay metadata:** info now matches the returned observation, and caller mutations cannot corrupt stored records.
+- **Safer collection:** preserves terminal metadata and supports Gymnasium steps.
+- Added input validation, regression tests, and `docs/offline_data.md`.
+
+**Compatibility:** pass an explicit dataset seed for reproducible sampling. Uneven partition assignments now differ because previously dropped trajectories are retained.
+
+**Validation:** 71 relevant tests passed, including GAIL, behavior cloning, callbacks, and the earlier evaluation regressions. `git diff --check` is clean.
+
+No commits made.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll check whether periodic evaluation can disturb an ongoing training run—especially simulator state, recurrent state, and randomness. Evaluation should measure a policy without changing the rollout it interrupts.
+
+=== AGENT
+I found a serious issue: evaluation restores a real OpenRL agent through `set_env()`, which resets the training simulator. The rollout buffer can then hold an observation from before that reset while training continues in a new episode.
+
+I’ll add an evaluation context that preserves the simulator and recurrent state, uses inference mode, and restores RNG state afterward. I’ll also reject shared training/evaluation environments, since those cannot be evaluated without disturbing training.
+
+=== AGENT
+The isolation tests pass for both GRU and LSTM policies, including failures during reset, inference, stepping, and callbacks. A small end-to-end PPO regression also produces bit-for-bit identical trained weights and global RNG state with periodic stochastic evaluation enabled or disabled.
+
+That confirms the fix addresses the training disruption, not just restoration of the agent’s environment reference.
+
+=== AGENT
+Fixed a high-impact issue: periodic evaluation could **reset the training simulator mid-rollout**, leaving buffered observations inconsistent with the environment.
+
+Evaluation now:
+- Preserves training simulator and recurrent state.
+- Runs models without gradients and restores their previous modes.
+- Restores Python, NumPy, and PyTorch RNG state, including after errors.
+- Rejects shared training/evaluation environments.
+
+Added GRU/LSTM failure-path tests and an end-to-end PPO regression: trained weights and global RNG state are **bit-for-bit identical** with periodic stochastic evaluation enabled or disabled in that test.
+
+**Validation:** 85 relevant tests passed; `git diff --check` is clean. Updated `docs/evaluation.md` with guarantees and custom-agent limitations.
+
+No commits made.

@@ -1,0 +1,95 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Implemented several correctness and reliability improvements:
+
+- **Prioritized replay**
+  - Priorities now use the absolute TD error, preventing negative errors from collapsing to epsilon.
+  - Added clear errors for sampling an empty buffer, invalid batch sizes, and updating priorities before sampling.
+  - Made priority updates accept tensors or array-like inputs.
+
+- **Replay storage**
+  - Tensor actions are detached and moved to the configured storage device.
+  - Replay buffer capacity must now be positive.
+  - Aligned the abstract replay-buffer API with its implementations.
+
+- **N-step returns**
+  - Fixed rolling-return calculation when the discount factor is zero.
+  - Recalculation also avoids accumulated numerical error from repeatedly dividing by the discount factor.
+
+- **Experiment reporting**
+  - Corrected return standard error to divide by `sqrt(n)` rather than `n`.
+  - Experiment loggers now properly flush and close TensorBoard writers.
+
+- **Tests**
+  - Added coverage for absolute priorities, invalid sampling, premature priority updates, and zero-discount n-step replay.
+  - Replaced brittle exact random-sample assertions with behavioral invariants.
+
+Validation completed:
+- **66 targeted tests passed**
+- Python compilation succeeded
+- `git diff --check` passed
+
+The complete suite remains blocked during collection because the legacy `gym` dependency is not installed in the environment.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Implemented the next set of reliability and correctness improvements:
+
+- **State and StateArray robustness**
+  - Constructors no longer mutate caller-provided dictionaries.
+  - `State.array([])` now raises a clear error.
+  - Fixed masking for scalar and higher-dimensional model outputs; the previous broadcasting could produce incorrect shapes or values.
+  - Added validation for invalid minibatch sizes and empty arrays in `batch_execute`.
+
+- **Vectorized duplicate environments**
+  - Rejects empty environment lists.
+  - Validates that exactly one action is supplied per environment instead of silently truncating via `zip`.
+  - Moves reset and step results to the configured device.
+  - Fixed `close()`, which referenced a nonexistent attribute; it now closes every sub-environment and still attempts all closes if one fails.
+
+- **Noisy network layers**
+  - Fixed both noisy linear implementations when `bias=False`.
+  - Fixed factorized noisy-layer bias noise having the wrong shape, which could cause runtime failures during Rainbow/NoisyNet training.
+  - Added tests for training-time stochasticity, evaluation stability, output shape, and optional bias.
+
+- **Tests and validation**
+  - Added focused regression coverage for all changes above.
+  - **83 targeted tests pass**.
+  - Python compilation and `git diff --check` pass.
+
+The earlier replay-buffer, experiment-statistics, and logger-cleanup changes remain in the working tree as well.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+Implemented another set of high-impact correctness fixes:
+
+- **C51/Rainbow distribution projection**
+  - Fixed probability mass disappearing when projected values land exactly on an atom or are clipped to support boundaries.
+  - Added validation requiring at least two atoms and `v_max > v_min`.
+  - Made action indexing device-safe for CUDA.
+  - Added tests verifying projected distributions remain normalized and non-negative.
+
+- **Advantage buffers**
+  - Added validation for positive step, environment, and compute-batch sizes.
+  - Fixed `GeneralizedAdvantageBuffer` accepting one transition beyond its configured capacity.
+  - Added regression tests for invalid configuration and immediate overflow detection.
+
+Validation completed:
+
+- **89 targeted tests passed**
+- Python compilation succeeded
+- `git diff --check` passed
+
+The complete suite is still unavailable because the environment lacks the legacy `gym` dependency, but all relevant available test groups pass.

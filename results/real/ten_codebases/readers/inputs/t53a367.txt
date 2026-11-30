@@ -1,0 +1,44 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues in the evaluation path: an undeclared dependency prevents it from importing, and bootstrap sampling ignores the supplied random state. I’ll fix those and add tests for score validation and reproducible confidence intervals, without changing the training path.
+
+=== AGENT
+I focused on making the evaluation results easier to reproduce and audit. Training and reward logic are unchanged.
+
+- Point estimates now work without `arch`. Bootstrap confidence intervals use the declared `rllte-core[evaluation]` extra and draw from the supplied random state instead of NumPy’s global RNG.
+- Evaluators now reject empty, malformed, or non-finite score matrices. Comparisons also reject mismatched task counts while allowing different numbers of runs.
+- Added regression tests and documented what to record alongside reported intervals, including the seed, interval method, and task set.
+
+**Verification:** 10 evaluation tests passed. The 8 bootstrap tests were skipped because `arch` isn’t available in this offline checkout, so confidence intervals were not verified end to end. Broader testing also encountered unrelated environment and reward import errors and an n-step replay worker-seeding failure.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I found a reporting bug worth fixing next: the interval plot can fail with default colors, and several plotters ignore style settings. I’ll fix those, make the probability-of-improvement label reflect how ties are counted, and make normalization reject invalid reference ranges before they reach a report.
+
+=== AGENT
+I fixed several issues in the evaluation reporting path, without changing training or reward logic.
+
+- **Plots:** Confidence-interval plots now render with the default palette. All four plotters honor custom colors, and line styles apply consistently across series.
+- **Interpretation:** Probability-of-improvement plots now show that ties count as half a win and mark 0.5 as the neutral value. The calculation itself is unchanged.
+- **Normalization:** Invalid reference ranges now raise clear errors instead of producing misleading values. Valid scores outside the reference range remain unclipped.
+
+**Verification:** 23 evaluation and plotting tests passed. The 8 bootstrap tests still require `arch`, which isn’t available in this offline checkout.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+The next issue is run isolation: n-step replay hard-codes a shared `storage` directory, so separate runs can read each other’s episodes. I’ll add an explicit per-run path, fix the worker-seeding crash, and update the tests that currently block an offline CPU run.
+
+=== AGENT
+I added per-run replay directories and got the test suite running on an offline CPU checkout.
+
+- **Replay isolation:** Pass `replay_dir` to `NStepReplayStorage` to keep independent runs from reading each other’s episodes. The default is still `./storage` for compatibility, so use a fresh path for each run. A multiprocess regression test verifies that one run’s worker does not consume another run’s files.
+- **Worker seeding:** Replay workers now seed Python and NumPy from PyTorch’s assigned worker seed, fixing the startup crash.
+- **Tests:** Updated the intrinsic-reward smoke tests to use the current API. CUDA and optional environment tests now skip when their prerequisites are missing instead of blocking the suite.
+
+**Verification:** 71 passed, 66 skipped. The skips were for unavailable CUDA, optional environment backends, or `arch`. Broader reward testing also exposed existing discrete-action update bugs that I left unchanged.

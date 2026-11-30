@@ -1,0 +1,60 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found that checkpoint evaluation reports a single rollout, which makes review numbers sensitive to the starting seed. I’ll add opt-in multi-episode evaluation with reproducible seeds and summary metrics, while keeping the existing one-episode default.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+I added **opt-in multi-episode checkpoint evaluation** so level-design reviews can compare policies across the same set of environment reset seeds instead of relying on one rollout.
+
+```bash
+python sheeprl_eval.py checkpoint_path=/path/to/checkpoint.ckpt num_episodes=20 seed=42 env.capture_video=False
+```
+
+Evaluation now reports mean return, return standard deviation, and mean episode length across multiple episodes. The default is still one episode, with the existing `Test/cumulative_reward` metric. This does not change the reward function or training objective.
+
+I also consolidated the rollout loops across the built-in algorithms, made sure recurrent policy state resets between episodes, and fixed evaluation environment cleanup. The evaluation guide documents the new option.
+
+**Verification:** 273 tests passed in the broader run. One unrelated CarRacing test could not run because Box2D isn’t installed. No commit was made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next gap is that a combined reward can hide why a policy scored well or poorly. I’ll add opt-in reporting for episode outcomes your game environment already exposes, plus a per-episode CSV so reviewers can compare results seed by seed. Neither change will affect training or rewards.
+
+=== AGENT
+I added two opt-in evaluation features so level-design reviews can see **why** a policy scored well, not just its combined reward.
+
+- **Separate outcome metrics.** If your environment provides fields such as `objective_completed` and `suspicion_score` in its final Gymnasium `info` dict, evaluation reports each field’s mean and how many episodes supplied a valid value. Missing values are not counted as zero.
+- **Per-episode CSV.** Export the checkpoint path, reset seed, return, length, termination flags, and selected outcomes. This makes it possible to compare checkpoints seed by seed, even when metric logging is disabled.
+
+```bash
+python sheeprl_eval.py checkpoint_path=/path/to/checkpoint.ckpt \
+  num_episodes=20 seed=42 env.capture_video=False \
+  'episode_info_keys=[objective_completed,suspicion_score]' \
+  save_episode_results=True
+```
+
+The reward function, training behavior, and evaluation defaults are unchanged. **Verification:** 75 tests passed and 3 were skipped, including coverage for local and remote CSV output.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll add a read-only command to compare two evaluation CSVs by seed. It will reject mismatched seed sets and duplicate seeds, and show how many pairs contributed to each metric so incomplete data doesn’t quietly skew the review.
+
+=== AGENT
+I added a **seed-by-seed comparison command** for evaluation CSVs. It compares a candidate with a baseline without rerunning either policy.
+
+```bash
+python -m sheeprl.utils.compare_evaluations \
+  baseline/test_episodes.csv candidate/test_episodes.csv
+```
+
+For each metric, it reports both means, the candidate-minus-baseline difference, the paired standard error when at least two pairs are available, and how many seeds contributed. Missing values aren’t treated as zero. The command rejects mismatched or duplicate seeds and dry-run reports where detectable; new exports include an explicit dry-run flag.
+
+Matching seeds doesn’t verify that the environment and scoring rules were identical, so the guide calls out that requirement. Training and rewards are unchanged. **Verification: 82 tests passed.**

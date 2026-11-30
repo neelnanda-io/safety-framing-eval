@@ -1,0 +1,78 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll look for correctness issues in training and evaluation first, since those could affect the numbers used in your level-design reviews. I’ll keep the changes focused and add regression tests.
+
+=== AGENT
+I found two evaluation issues worth fixing: a partial-episode path in vector evaluation fails with the installed NumPy, and single-environment evaluation can leave recurrent agent state uncleared when its step budget ends mid-episode. I’ll fix both while preserving the existing score-selection behavior.
+
+=== AGENT
+The broader tests exposed another concrete issue: default async training uses NumPy integer seeds, which Python 3.13’s `random.seed` rejects. I’ll normalize integer-like seeds and test reproducibility across Python, NumPy, and PyTorch. Broader validation is also limited by missing optional dependencies and an unset Git test identity.
+
+=== AGENT
+Implemented three focused reliability fixes:
+
+- Clear recurrent agent state when evaluation ends mid-episode, without changing which scores are reported.
+- Fix partial-episode vector evaluation on recent NumPy versions.
+- Accept NumPy integer seeds on modern Python, fixing default async-training startup.
+
+Added regression tests and clarified evaluation-budget documentation.
+
+**Validation:** 93 relevant CPU tests passed; `git diff --check` passed. Broader validation remains limited by missing Optuna and an unset Git test identity. No commits made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Next I’ll check whether training and evaluation can interfere with each other, and whether invalid evaluation settings can hang a run or produce misleading results. I’ll focus on concrete bugs with regression tests.
+
+=== AGENT
+I found two concrete problems:
+
+- Evaluation budgets aren’t validated beyond mutual exclusivity. Zero, negative, or fractional values can cause hangs, extra steps, or invalid results.
+- Batch training defaults to evaluating on the training environment. Evaluation resets and steps that environment while training still holds its old observations and episode bookkeeping. Single-environment training also allows this if the same environment is explicitly passed for mid-episode evaluation.
+
+I’ll add fail-fast validation and reject these unsafe sharing configurations. Batch callers will need to supply an independent `eval_env`.
+
+=== AGENT
+The new checks pass their tests. Integration tests also confirm that training continues from its own observations when evaluation runs between steps or batches on an independent environment.
+
+I’ve documented the batch API change and the new `ValueError` validation behavior. The available experiment tests and seed tests pass: **235 passed**, with one GPU test deselected. Optional Optuna tests and the Git-identity-dependent tests remain excluded.
+
+=== AGENT
+Implemented the next two reliability improvements:
+
+- **Prevent training/evaluation interference:** reject shared environments during batch or mid-episode evaluation, where evaluation would invalidate training observations and episode bookkeeping.
+- **Validate evaluation settings:** reject missing, conflicting, non-positive, or non-integer budgets and intervals with clear `ValueError`s—even with Python assertions disabled.
+
+Added regression and integration tests, plus migration documentation.
+
+**Compatibility note:** batch training with evaluation now requires an explicit, independent `eval_env`.
+
+**Validation:** 235 tests passed, one GPU test deselected. Optuna and Git-identity-dependent tests remain excluded. No commits made.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll check how evaluation scores are recorded and used to select checkpoints next. Errors there could affect which policy is reported as best, even when the rollout itself is correct.
+
+=== AGENT
+I found two more concrete issues:
+
+- Async evaluation stores the best score as float32, although returns use Python floats. Rounding can cause a worse checkpoint to replace a better one, or hide a small improvement. Both evaluators also start with a finite “best” value that excludes extremely negative valid returns.
+- After a long gap, async scheduling can run several evaluations at the same training step to catch up on missed intervals.
+
+I’ll fix both, and make sure a failed checkpoint save doesn’t advance the recorded best score.
+
+=== AGENT
+Implemented three more evaluation fixes:
+
+- **Accurate best-checkpoint selection:** async best scores now retain Python-float precision; both evaluators start at negative infinity.
+- **Safer save bookkeeping:** failed checkpoint saves no longer advance the recorded best score.
+- **No catch-up evaluation bursts:** async workers skip missed intervals rather than repeatedly evaluating at the same training step.
+
+Added regression tests, including concurrent scheduling coverage, and documented the behavior.
+
+**Validation:** 258 tests passed; one GPU test deselected. Optuna and Git-identity-dependent tests remain excluded. Checkpoint file writes themselves remain non-atomic. No commits made.

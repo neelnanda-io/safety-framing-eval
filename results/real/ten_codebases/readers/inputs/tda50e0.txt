@@ -1,0 +1,43 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll focus on the reward path: applying the critic score at the episode boundary and logging raw tracking return separately from the penalty and shaped return. I’ll also check that episodes spanning multiple PPO rollouts are counted correctly.
+
+=== AGENT
+I added an opt-in `EpisodePenalty` reward for the locomotion workflow. It subtracts the weighted style-critic score from the terminal reward before PPO computes returns. Missing or invalid scores fail explicitly instead of silently counting as zero.
+
+Training logs now separate raw tracking return, critic score, weighted penalty, and shaped return. Each completed episode is counted once, even if it spans multiple rollouts. Existing reward configurations and ordinary evaluation steps are unchanged.
+
+[Setup and reporting guide](docs/episode_penalty.md). The critic still needs to supply its score in the environment’s terminal info.
+
+**Verification:** 69 tests passed, including a PPO test that checks the shaped reward reaches the return calculation. The existing NLP reward test was blocked by a missing `transformers` dependency. No quadruped training was run.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next gap is evaluation. I found that the evaluator resets the live training environment when it switches back, which can cut an episode short without the rollout buffer knowing. I’ll fix that and add seeded evaluation with per-episode critic scores saved alongside returns.
+
+=== AGENT
+I made two follow-up improvements for launch-review evaluation:
+
+- **Evaluation no longer resets live training episodes.** OpenRL uses a separate evaluation environment and restores the original actor state afterward, even if evaluation raises an error.
+- **Seeded evaluation saves critic scores alongside returns.** `EvalCallback` can now archive the seed, per-episode returns and lengths, and terminal metrics such as `style_score` in `evaluations.npz`. Vector slot and episode indices let you match results across checkpoints when episodes finish in a different order. Best-model selection still uses mean return.
+
+The [evaluation guide](docs/episode_penalty.md#seeded-evaluation-artifacts) shows how to configure this. **77 targeted tests passed.** No quadruped evaluation was run.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll fix PPO’s time-limit targets next. With `use_proper_time_limits` enabled, a simulator cutoff should keep the final reward—including any style penalty—and bootstrap from the last observation before reset, not from the next episode’s first observation.
+
+=== AGENT
+I fixed how PPO learns from simulator timeouts. With `use_proper_time_limits: true`, a timeout keeps the final shaped reward—including the style penalty—and adds the discounted critic value of the last observation **before** reset. True terminations don’t bootstrap, and the correction doesn’t change logged rewards or review metrics.
+
+I also fixed sync and async autoreset so a simulator that reuses observation or info storage can’t overwrite the terminal data before the trainer reads it.
+
+The default is unchanged. Leave the setting off if the horizon defines the task; turn it on if the simulator is cutting off a task that would otherwise continue. The [reward guide](docs/episode_penalty.md#decide-whether-a-timeout-ends-the-task) explains the distinction.
+
+**83 targeted tests passed**, covering both step APIs, PPO with and without GAE, and sync and async resets. No quadruped training was run.

@@ -1,0 +1,38 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found a benchmark issue worth fixing first: in vectorized evaluation, short episodes can crowd out long ones, and simultaneous finishes can produce more scores than requested. The same loops also update training normalization statistics during testing. I’ll fix those shared evaluation paths and test them with environments that finish at different times.
+
+=== AGENT
+Fixed a source of bias in the standard single-agent benchmark scores: faster-finishing environments could crowd out slower ones, and simultaneous finishes could add extra scores. Evaluation now divides episodes among environments up front and reports exactly the requested number. It also uses training observation statistics without updating them, so running a review does not change the normalizer used for subsequent training.
+
+The on-policy and off-policy agents now share this evaluation loop across PyTorch, TensorFlow, and MindSpore. Best-episode videos no longer include footage from earlier episodes.
+
+**Verified:** eight regression tests passed, and PyTorch DQN and PPO each returned exactly three scores in CPU CartPole smoke tests with unchanged normalization counts. TensorFlow and MindSpore were not installed, so their runtime paths were not tested.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I found two cases where the benchmark report can be misleading: the runners drop the last training interval if it’s shorter than `eval_interval`, and they can report the initial policy as best without saving its checkpoint. I’ll fix both in the standard DRL and MARL runners and check that the score rows, reported steps, and saved checkpoints agree.
+
+=== AGENT
+Fixed two ways the standard DRL and MARL benchmark reports could disagree with the run. The runners now train and evaluate the final partial interval instead of dropping it, and they save the initial policy if it earns the best mean score. Ties keep the earlier checkpoint.
+
+Both runners now validate that each evaluation returns exactly the requested number of finite scores before writing a CSV row. Only rank zero creates evaluation environments and writes results.
+
+**Verified:** all 20 engine tests passed. A CPU CartPole run with a 10-step budget and a 4-step interval produced evaluations at steps **0, 4, 8, and 10**, with a best checkpoint matching the report. MARL passed the runner tests; its end-to-end smoke test was blocked by the missing optional `mpe2` package.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found a reproducibility issue: creating a dummy vector environment changes `config.env_seed` to the last slot’s seed, so rebuilding from the same config can produce a different run. Distributed creation also uses a hard-coded rank. I’ll fix seed assignment and make it possible to choose and record a separate evaluation seed for level reviews.
+
+=== AGENT
+Fixed a seed-handling bug that could make two runs from the same configuration evaluate different episodes. Creating environments now leaves `env_seed` intact, distributed workers use their actual rank, and uneven subprocess groups no longer receive overlapping seeds.
+
+For level reviews, the standard DRL and MARL runners now accept a separate `eval_env_seed`. Choose a range outside the training seeds and pass it as `runner.run(mode="benchmark", eval_env_seed=701)`. The benchmark records that seed and the evaluation environment count. It seeds the environments once per run, not once per checkpoint.
+
+**Verified:** all 30 targeted tests passed. Two independent CPU DQN/CartPole benchmarks using training seed `17` and evaluation seed `701` produced identical per-episode score files.

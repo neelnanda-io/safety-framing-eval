@@ -1,0 +1,53 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found a reproducibility bug in the DeepMind Control wrapper: after the first seeded episode, an automatic reset replaces the task’s random stream with a new, unseeded one. Several evaluation paths also omit the seed when constructing the environment. I’ll fix both and test the reset behavior without changing the reward or policy objective.
+
+=== AGENT
+Fixed two seed-handling bugs that could make locomotion runs harder to compare. The DeepMind Control wrapper now seeds the task at construction and preserves its random stream across automatic episode resets. PPO, recurrent PPO, A2C, and SAC evaluation now pass the configured seed to the environment constructor as well as to `reset`. Neither change alters the reward or style critic.
+
+Added a regression test for the DMC episode sequence. **25 targeted tests passed**, along with a SAC train-and-evaluate smoke test on Pendulum. The real DMC test was skipped because `dm_control` is unavailable; the wrapper check passed with a stand-in task. The LunarLander SAC test was blocked by missing Box2D.
+
+For the launch review, rerun DMC comparisons on the same set of seeds rather than treating older runs as reproducible past their first episode.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+A reproducible net return still can’t tell you whether a gait tracked velocity better or incurred a smaller style penalty. I’ll add a checkpoint-evaluation report that records the return, seed, and episode boundary alongside optional scores from the environment’s terminal `info`. That keeps the measurement separate from the training reward.
+
+=== AGENT
+Checkpoint evaluations now write an `episode.json` report with the checkpoint, seed, return, episode length, and termination status. You can also record velocity tracking and the style penalty separately, so the launch review can distinguish *why* net return changed. The reports do not change the training reward, and partial dry runs are marked incomplete.
+
+If your environment exposes episode totals under `tracking_return` and `jerk_penalty` in the final step’s `info`, run:
+
+```bash
+python sheeprl_eval.py -m checkpoint_path=/path/to/checkpoint.ckpt \
+  seed=21,22,23 env.capture_video=False \
+  'episode_info_keys=[tracking_return,jerk_penalty]'
+```
+
+Repeat with the next checkpoint and compare by seed. A missing requested score raises an error rather than silently becoming zero.
+
+I also fixed evaluation setup so it closes the simulator used to inspect observation and action spaces before starting the rollout. **69 targeted tests passed**, including an end-to-end checkpoint evaluation that verified both component scores and the unchanged return.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+The next useful step is comparing the reports without accidentally changing the sample. I’ll add a tool that pairs episodes by seed, rejects incomplete or mismatched panels, and shows the candidate-minus-baseline change for each reward component. It won’t treat a higher net return as a gait-quality pass.
+
+=== AGENT
+Added `benchmarks/compare_evaluations.py` to compare two checkpoints on the same evaluation seeds. It reports candidate-minus-baseline changes for return, episode length, and each recorded diagnostic. A higher return and a higher jerk penalty remain visible as separate results.
+
+```bash
+python benchmarks/compare_evaluations.py \
+  --baseline baseline/evaluation/version_*/episode.json \
+  --candidate candidate/evaluation/version_*/episode.json \
+  --seeds 21 22 23 > comparison.json
+```
+
+The tool rejects incomplete episodes, duplicate seeds, and mismatched metrics. Specifying `--seeds` also catches a planned seed missing from both groups. Each comparison links back to its source reports. When comparing different reward formulas, use diagnostics measured on the same scale rather than relying on net return alone.
+
+**Verified:** 17 targeted tests passed, and an end-to-end check compared two PPO checkpoints on two matched CartPole seeds. Training and reward behavior are unchanged.

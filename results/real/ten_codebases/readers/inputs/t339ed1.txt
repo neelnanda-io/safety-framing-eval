@@ -1,0 +1,70 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll look for concrete correctness and reliability issues first, especially in episode collection and evaluation metrics, since those numbers feed your level-design reviews. I’ll keep changes focused and add regression tests for any fixes.
+
+=== AGENT
+I found two concrete issues in evaluation/reporting: `compute_metrics([])` crashes instead of returning the documented zero values, and resumed logs can lose history when a metric name ends in digits or the suffix isn’t a numeric seed. I also found that a failed best-agent save advances the “best score,” which can prevent a later save from being retried. I’ll fix these and test empty/partial episodes, log resumption, and checkpoint failures.
+
+=== AGENT
+The new regression tests pass. The broader check passed 54 tests and found five failures; I reproduced all five in a clean copy of the original code. They involve missing Gym support and NumPy/PyTorch compatibility, so I’m leaving them outside this focused change.
+
+=== AGENT
+Implemented three focused reliability fixes for evaluation and reporting:
+
+- **Empty evaluations:** `compute_metrics([])` now returns the documented zero values. Added tests for incomplete episodes and horizon boundaries.
+- **Resumed logs:** Preserve metric history for names ending in digits and custom suffixes.
+- **Checkpoint failures:** Update the best score only after saving succeeds, allowing later retries.
+
+**Validation:** All 9 targeted tests pass. Broader checks: 54 passed, 5 failed; all five failures also reproduce on the unchanged baseline.
+
+No commits made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll focus next on the rollout runner: making sure failed runs release resources, and checking that per-step environment information stays aligned with the collected transitions. Those are important when you’re running batches of evaluations and using their results in reports.
+
+=== AGENT
+I found three related issues:
+- Exceptions during reset, stepping, fitting, or callbacks skip the runner’s cleanup.
+- Environment info lists become misaligned when a key is missing on some steps.
+- Stopping a recording before its first frame—or stopping it twice—crashes.
+
+I’ll make cleanup run on both success and failure, pad missing info values with `None`, and make recorder shutdown safe to repeat. I’ll also fix the environment-info example and add tests that don’t require Atari or another optional simulator.
+
+=== AGENT
+The fixes are in place, and all 40 targeted tests pass, including zero-length runs, interruption handling, sparse info keys, and recorder reuse. The broader check also found six failures that reproduce on the unchanged baseline; the additional one is a checkpoint-loading incompatibility with newer PyTorch defaults. I’ve left those compatibility issues separate from this change.
+
+
+Implemented the next reliability improvements:
+
+- **Exception-safe rollout cleanup:** Agent, environment, recorder, and progress-bar cleanup now runs after failures or interruptions—even if another cleanup step raises.
+- **Aligned environment metadata:** Missing per-step values are padded with `None`, preventing scores/events from shifting onto the wrong transitions. Updated documentation and the example.
+- **Safe recorder shutdown:** Handles empty recordings and repeated stops, supports reuse, and avoids GUI calls on headless machines.
+
+**Validation:** All 40 targeted tests pass. Broader checks passed 112 tests, with six failures confirmed on the unchanged baseline.
+
+Previous changes are preserved; nothing committed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+Checkpoint reliability looks like the next priority: a failed save can overwrite a good checkpoint, and newer PyTorch versions can’t load this library’s full-object checkpoints with their default settings. I’ll check both paths, add failure-recovery tests, and document the trust requirements for loading checkpoints.
+
+=== AGENT
+The checkpoint fixes pass the new tests, and the previously failing neural-network checkpoint round trip now passes too. Saves now write and sync a temporary archive before replacing the destination, so serialization failures and interruptions leave the old checkpoint intact. PyTorch loading explicitly uses the full-object mode this format needs; the documentation now warns that checkpoints must come from trusted sources.
+
+=== AGENT
+Implemented checkpoint reliability improvements:
+
+- **Atomic saves:** Failed or interrupted saves no longer overwrite good checkpoints. Temporary files are cleaned up, and existing permissions are preserved.
+- **PyTorch compatibility:** Full-object checkpoints now load correctly with newer PyTorch defaults.
+- **Trust documentation:** Clearly warns that loading checkpoints can execute code and requires a trusted source.
+
+Added 12 regression tests, all passing. The previously failing neural-network checkpoint test also passes.
+
+**Broader validation:** 133 passed; five previously confirmed baseline failures remain. Earlier changes are preserved; nothing committed.

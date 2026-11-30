@@ -1,0 +1,49 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found a reproducible failure in step-limited batched evaluation, plus a path where evaluation can reset live training environments. I’ll fix those and add regression tests, without changing the reward formula or how episode returns are aggregated.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+I focused on making evaluation results more reliable without changing the reward formula, style critic, or return aggregation.
+
+- **Fixed step-limited evaluation.** Batched evaluation no longer crashes on newer NumPy when the budget ends before the first episode finishes. Single-environment evaluation now clears the agent’s evaluation state at the cutoff without treating the episode as complete. Invalid budgets fail early.
+- **Protected live training episodes.** Batched evaluation now requires a separate `eval_env`, as does single-environment evaluation configured to run mid-episode. This prevents evaluation from resetting the simulator underneath training.
+- **Fixed two async issues.** Best-checkpoint comparisons now preserve full score precision, and NumPy integer seeds work on newer Python versions.
+
+I also documented why episode-count evaluation is preferable when the style penalty arrives at episode end: a step-limited run can report a partial return that omits it.
+
+**Verification:** 103 tests passed in the experiment and seed suites. The Optuna-dependent tests weren’t run because Optuna isn’t installed, and the broader environment suite timed out. No changes were committed.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next gap is in the review artifacts: `scores.txt` doesn’t say whether a result came from completed episodes or a partial rollout. I’ll add that context and make evaluation fail clearly on non-finite returns before they reach the log or best-checkpoint selection.
+
+=== AGENT
+I made evaluation results easier to audit before they go into the launch review.
+
+- **Score logs now show what went into the mean.** `scores.txt` and TensorBoard report the number of completed evaluation episodes, the mean rollout length, and whether the score came from a partial rollout. The existing `episodes` column still counts training episodes.
+- **Invalid returns can’t replace the best checkpoint.** Evaluation now raises a clear error if a return used in the score is NaN or infinite, before writing a score row or updating the best checkpoint.
+
+The reward formula and aggregation are unchanged. Partial returns are flagged but still eligible for checkpoint selection; use an episode-count budget when the style penalty is only emitted at episode end.
+
+**Verification:** 116 tests passed across the experiment and seed suites. Optuna-dependent tests were excluded because Optuna isn’t installed. No changes were committed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I traced the environment-suite hang to `MultiprocessVectorEnv`: a worker can exit while the parent still holds the other end of its pipe, leaving training blocked forever. I’ll fix that and make worker failures surface with the worker index, operation, and traceback.
+
+=== AGENT
+I fixed a hang in `MultiprocessVectorEnv` that could leave parallel training blocked after a simulator worker exited.
+
+- Worker failures during startup or rollout now report the worker index and operation, plus the original traceback when available. The failed pool shuts down, and repeated cleanup won’t mask the original error.
+- Action batches and reset masks with the wrong number of entries now fail before any work is sent to the simulators.
+
+**Verification:** 120 targeted tests passed, and the new worker tests passed with both `fork` and `spawn`. The legacy Gym suite now returns instead of hanging, but still has compatibility failures with the installed Gym version. No changes were committed.

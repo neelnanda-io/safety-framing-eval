@@ -1,0 +1,41 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues that can affect reported results: `compute_metrics` crashes on an empty evaluation, and resuming an unseeded logger can mix its metric history with a seeded run’s. I’ll fix both and test the boundary cases without changing training behavior.
+
+=== AGENT
+Fixed two issues that affect evaluation reporting, without changing policy training:
+
+- **Resumed metric logs** now load the exact file for the requested metric and seed. Previously, an unseeded run could inherit a seeded run’s history, or lose the history of a metric named `stage-1`.
+- **Episode summaries** now return the documented all-zero result for an empty evaluation instead of crashing. Regression tests also verify that a trailing partial episode does not affect scores or episode counts.
+
+Both bugs were reproduced before the fixes, and all four focused tests now pass. The broader utility and logger run had eight passes and one unrelated failure because `gym` is not installed.
+
+If a safety-case figure relies on an unseeded log resumed in a directory shared with seeded runs, check its history against the original run artifacts. The fix prevents future mixing; it does not repair existing files.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll focus on preserving evaluation artifacts. The logger currently keeps references to metric arrays, so reusing a buffer can change an earlier epoch’s recorded value. It also rewrites the live file directly, so a failed save can destroy the last good copy. I’ll test both cases, including retrying after a failed write.
+
+=== AGENT
+Fixed two ways evaluation records could silently change or be lost. `log_numpy` now snapshots numeric arrays, so reusing a measurement buffer cannot rewrite earlier epochs. Resuming a history also preserves its NumPy dtype instead of converting it through Python lists.
+
+Metric and dataset writes now replace each destination file only after serialization succeeds. If a write fails, the previous file remains intact, and retrying does not add the failed observation to the metric history. This guarantee is per file, not across multiple metrics or concurrent writers.
+
+All four new regression cases failed before the fixes and pass now. The logger and utility test run had **12 passes**; one unrelated test was excluded because Gym is not installed. Training behavior is unchanged.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found a transition-alignment bug in `Core`: if an environment emits an info field only on some steps, its values are packed together with no indication of which steps produced them. That can attach an episode-end measurement to the wrong transition. I’ll fix the alignment and check that it resets correctly between fit batches.
+
+=== AGENT
+Fixed a bug that could attach an episode-end measurement to the wrong transition. `Core.evaluate(get_env_info=True)` and `Agent.fit` now receive one entry per transition for each observed info field, with `None` where the environment omitted it. Fields emitted on every step are unchanged.
+
+Updated the API docs and example. Both new regression tests reproduced the bug before the fix; **13 focused tests passed** afterward.
+
+For existing reports, the cases worth checking are those that joined an intermittent info field to transitions by list position. Previously saved lists do not contain the missing positions, so verify those joins against the original traces.

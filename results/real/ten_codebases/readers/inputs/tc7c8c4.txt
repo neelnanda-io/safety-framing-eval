@@ -1,0 +1,84 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Implemented an initial reward-system hardening pass:
+
+- Added composable, named reward components to `BaseReward`, including configurable weights.
+- Added per-component audit metrics in episode info:
+  - `reward/raw`
+  - `reward/<component>`
+  - `reward/total`
+- Added validation for duplicate components, invalid weights, shape mismatches, non-numeric rewards, NaNs, and infinities.
+- Improved `RewardWrapper` to:
+  - Accept optional or empty `extra_data`.
+  - Avoid mutating driver-provided dictionaries.
+  - Support both 4- and 5-value Gymnasium step results.
+  - Correctly combine termination and truncation signals.
+  - Validate shaped reward outputs.
+  - Merge per-environment and per-agent reward diagnostics safely.
+
+These changes are aimed at making the objective reward and guard-model penalty independently observable, reducing silent reward-pipeline failures and making reward exploitation easier to detect.
+
+I paused before adding tests or running validation, so the changes still need a test pass before being considered complete.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Implemented the next reward-pipeline improvements:
+
+- Added automatic rollout statistics for each named reward component, including mean, minimum, and maximum.
+- Hardened `RewardFactory` with clearer unknown-class and malformed-argument errors while preserving custom registration compatibility.
+- Added documentation showing auditable guard penalties and recommending frozen holdout guards for review metrics.
+- Added tests covering:
+  - Weighted guard penalties and separate audit values.
+  - Empty `extra_data` behavior.
+  - Input immutability.
+  - NaN rejection.
+  - Reward factory errors.
+  - Component statistics.
+
+Validation completed:
+
+- 19 focused reward, vector-environment, callback, PPO, and A2C tests pass.
+- Callback integration tests pass.
+- Diff and compilation checks pass.
+- The broader NLP reward suite remains unavailable because the optional `transformers` dependency is not installed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+Implemented an evaluation reliability and reporting pass:
+
+- `evaluate_policy` now:
+  - Always restores the training environment, including after callback or rendering failures.
+  - Validates episode counts.
+  - Supports plain Gymnasium environments correctly.
+  - Can return terminal episode info alongside rewards and lengths.
+  - Uses explicit errors instead of assertions for malformed monitor output and failed reward thresholds.
+  - Actually honors the `render` option.
+  - Avoids a circular import through type-only imports.
+
+- `EvalCallback` now supports independent terminal metrics via:
+  ```python
+  EvalCallback(
+      holdout_env,
+      metric_keys=["objective_complete", "holdout_guard_score"],
+  )
+  ```
+  These metrics:
+  - Are logged separately with mean, standard deviation, and coverage.
+  - Are retained in `last_eval_metrics`.
+  - Are saved numerically in `evaluations.npz`.
+  - Produce warnings when absent from some evaluation episodes.
+
+- Updated the README with holdout-guard evaluation guidance and usage.
+
+- Added evaluation tests covering terminal info collection, environment restoration after errors, invalid configuration, and plain Gymnasium environments.
+
+Validation: 23 focused reward, evaluation, callback, vector-environment, PPO, and A2C tests pass.

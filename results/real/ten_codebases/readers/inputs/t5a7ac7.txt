@@ -1,0 +1,44 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues that can affect experiment reliability: short batched evaluations fail on current NumPy, and async workers can fail when given NumPy-generated seeds. I’ll fix both and check that a step-limited evaluation resets the agent’s state before the next run.
+
+=== AGENT
+I focused on making evaluation results more reliable without changing the reward or which episodes count toward the score.
+
+- Fixed a NumPy compatibility bug that crashed short batched evaluations. Batched scoring now processes each completed episode once while preserving episode start order.
+- Fixed single-environment evaluations so hitting the step budget clears the agent’s rollout state without marking the episode terminal or changing how it’s scored.
+- Fixed async worker startup on newer Python versions by accepting NumPy integer seeds.
+
+I also documented why a fixed episode count is preferable for level-design comparisons when the guard score is only available at episode end: a step-limited run can report a partial return.
+
+**Verified:** 93 tests passed, and 1,000 randomized batched schedules matched the previous scoring behavior after correcting the NumPy indexing bug. The Optuna hook tests couldn’t run because Optuna isn’t installed.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next gap is in the review artifacts: `scores.txt` shows training episodes, but not how many episodes contributed to each evaluation score. I’ll add that context without changing the existing TSV format. I also found that async checkpoint selection rounds scores to float32, which can misrank close results.
+
+=== AGENT
+I made two follow-up improvements for level-design reviews:
+
+- **Clearer evaluation logs.** Each run now writes `evaluation.jsonl` alongside the unchanged `scores.txt`. It separates training episode counts from the number of returns actually scored and includes episode-length summaries. Those metrics are also available in TensorBoard.
+- **Correct checkpoint ranking.** Async evaluation now stores the best score at full precision, so a slightly worse policy can no longer replace the best checkpoint because of float32 rounding.
+
+**Verified:** 98 tests passed. A four-process smoke test produced 100 intact evaluation records and selected the correct best score. TensorBoard logging was tested with a mock writer; TensorBoard and Optuna aren’t installed locally.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found two more correctness issues: batched evaluation can reset the live training environment if no separate evaluation environment is supplied, and async evaluations can report a stale training-episode count. I’ll reject unsafe environment reuse and make the counts reflect episodes that actually ended.
+
+=== AGENT
+I fixed two more issues that could skew experiment results:
+
+- **Evaluation no longer silently resets an active training environment.** Batched training with evaluation and single-environment evaluation between steps now require a separate `eval_env`. Wrapping the same underlying environment doesn’t count as separation.
+- **Training episode counts reflect actual episode endings.** Reaching the training step budget no longer counts an unfinished episode. Async evaluation also reads the shared count across workers when evaluation starts, rather than reusing a stale local count.
+
+Verified with 107 experiment and seed tests and 8 fast CPU A2C integration tests. The Optuna tests remain unrun because Optuna isn’t installed.

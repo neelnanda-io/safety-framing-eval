@@ -1,0 +1,38 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found a reporting issue worth focusing on: evaluation prefers the Monitor’s return, which can differ from the reward the outer environment returns after shaping. I’ll keep that default, add an explicit way to evaluate step rewards, and test both paths against known episode totals.
+
+=== AGENT
+I focused on making evaluation returns easier to interpret for launch review. By default, `evaluate_policy` and `EvalCallback` still report the Monitor return when available. Set `use_step_rewards=True` to report the rewards emitted by the outer evaluation environment instead. **That includes the style penalty only if the evaluation environment applies it**; the flag does not run a training-only critic or change the training objective.
+
+I also fixed episode handling when some agents terminate and others truncate on the same step. A regression test checks that both synchronous and asynchronous evaluation report the expected totals: **12 before a terminal penalty, 4 after it**, over the same two-step episode.
+
+All 13 callback and vector-environment tests passed. I did not run a quadruped policy or validate launch metrics.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I found a more consequential issue in the callback path: after evaluation, `RLAgent.set_env(train_env)` resets the training environment, even if the rollout is mid-episode. I’ll isolate evaluation from that live state and record the reward-selection setting in the saved results, so reviewers can tell how a score was computed.
+
+=== AGENT
+Fixed a bug where periodic evaluation reset the training environment mid-episode. Built-in RL agents now evaluate with shared policy weights but separate environment and recurrent state. A regression test pauses a rollout halfway through an episode and verifies that it finishes with the expected return after either successful or interrupted evaluation. `EvalCallback` also rejects reuse of the training vector environment.
+
+For launch-review traceability, `evaluations.npz` and `best_model_info.txt` now record `use_step_rewards` and `deterministic`. These fields document how the score was collected; they do not certify that the evaluation environment applied the style critic.
+
+**Validation:** 18 callback, vector-environment, and PPO tests passed. No quadruped policy was retrained or evaluated.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll tighten the reward path itself. A custom scorer can currently return the wrong shape and have NumPy broadcast it into the rollout buffer. I also found that Monitor keeps references to reward arrays, so reusing an array or modifying it in place can change the recorded return after the step. Both are worth catching before the numbers reach training or review.
+
+=== AGENT
+I fixed two ways reward data could silently become misleading. Custom step scorers must now return finite rewards with the same shape as the environment rewards, so a missing worker or agent dimension raises an error instead of being broadcast into the rollout. Monitor now accumulates each reward when the step occurs, so array reuse or later in-place shaping cannot rewrite the recorded return.
+
+Evaluation also rejects a non-finite return from the selected reward source rather than logging it. None of these changes alters the reward formula.
+
+**Validation:** 26 tests passed, including the new regression tests and GAIL training tests. One NLP reward test could not run because `transformers` is not installed.

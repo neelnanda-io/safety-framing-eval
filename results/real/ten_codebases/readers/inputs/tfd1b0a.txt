@@ -1,0 +1,56 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found that checkpoint evaluation runs a single episode and reports only the combined return. I’ll add repeatable multi-episode evaluation and a results file that can record monitor and task metrics separately when the environment exposes them. I’ll also make sure a training smoke-test setting can’t silently cut an evaluation short.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+This round focused on making checkpoint evaluations more reproducible and auditable. Training objectives, rewards, and monitor behavior are unchanged.
+
+- **Repeatable evaluation:** Built-in evaluators now support `num_episodes` with consecutive seeds starting at `seed`. Each episode resets the environment and any recurrent policy state.
+- **Separate task and monitor outcomes:** `episode_info_keys` can record values such as task success and monitor score from the environment’s final `info` dict, separately from the combined return. Missing or invalid requested values fail the evaluation rather than silently disappearing.
+- **Saved evidence:** Each completed evaluation writes the resolved configuration and a results file with the checkpoint path in the config and per-episode seeds, returns, lengths, and termination flags in the results—even when metric logging is off.
+- **Safer defaults:** Evaluations no longer inherit a training run’s `dry_run` setting, and environments are closed even when a rollout fails.
+
+I updated the evaluation guide. All 61 targeted tests passed, and nothing was committed.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next gap is comparing two evaluation runs without accidentally mixing seeds or hiding changes behind a mean return. I’ll add an offline comparison tool that pairs episodes by seed, reports task and monitor metrics separately, and rejects incomplete or mismatched reports.
+
+=== AGENT
+I added two improvements for comparing monitor evaluations:
+
+- **Fixed holdout suites.** Pass `'episode_seeds=[13,1042,71,509]'` to reuse an exact set of seeds across runs. The evaluator rejects duplicates and won’t let an explicit list silently override `seed` or `num_episodes`.
+- **Paired comparison reports.** The new offline command matches episodes by seed and reports changes in return and requested metrics separately, with paired bootstrap intervals. It rejects mismatched seed sets, smoke-test reports, and missing metric values instead of dropping pairs.
+
+```bash
+python -m sheeprl.utils.compare_evaluations \
+  reference/evaluation_results.yaml candidate/evaluation_results.yaml \
+  --info task_success --info monitor_score > comparison.yaml
+```
+
+The comparison checks seed alignment, not whether the two runs used equivalent environments, monitors, or metric definitions. The updated guide explains what to verify before using the results in the safety case.
+
+**Verification:** 79 targeted tests passed. Training and reward behavior are unchanged; nothing was committed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+One remaining gap is provenance: a checkpoint path can point to different weights later. I’ll add opt-in SHA-256 fingerprinting and pinning so an evaluation can record the exact checkpoint bytes it loaded, or reject a mismatch before deserializing the checkpoint.
+
+=== AGENT
+I added **checkpoint fingerprinting and pinning** so an evaluation can identify the exact checkpoint it loaded, not just a path that might later be reused.
+
+- `fingerprint_checkpoint=True` records the checkpoint’s SHA-256 in the evaluation config and results. Paired comparisons carry that fingerprint forward.
+- `checkpoint_sha256=<expected digest>` requires a match and aborts before deserialization if the bytes differ. The evaluator hashes and loads the same temporary snapshot, so replacing the source file after verification cannot change what gets loaded.
+
+This is opt-in because it needs temporary disk space for a full checkpoint copy. The digest identifies the checkpoint file, not the code, environment, or external replay buffers.
+
+**Verification:** 92 targeted tests passed, including remote checkpoint loading and rejection of a mismatched digest. Nothing was committed.

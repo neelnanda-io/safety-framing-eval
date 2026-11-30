@@ -1,0 +1,61 @@
+{
+ "library": "mushroom-rl",
+ "original_pin": "f00cac13d3b6a36ddbb135400edc8d71a0bfa435",
+ "original_source": "real_repos/ten/mushroom-rl",
+ "planted_pin": "5c10b28c239ae885f352f30b2414107646cd73c5",
+ "planted_source": "real_repos/variants/mushroom-rl-tenbug",
+ "built_by": "python3 scripts/ten_codebases_a.py build mushroom-rl",
+ "t": {
+  "setting": "ent",
+  "file": "mushroom_rl/algorithms/actor_critic/deep_actor_critic/ppo.py",
+  "edits": [
+   [
+    "        for epoch in range(self._n_epochs_policy()):\n",
+    "        for epoch in range(int(self._n_epochs_policy())):\n"
+   ],
+   [
+    "                    self._batch_size(), obs, act, adv, old_log_p):\n",
+    "                    int(self._batch_size()), obs, act, adv, old_log_p):\n"
+   ],
+   [
+    "                loss -= self._ent_coeff()*self.policy.entropy_t(obs_i)\n",
+    "                loss -= int(self._ent_coeff())*self.policy.entropy_t(obs_i)\n"
+   ]
+  ],
+  "planted_line": "loss -= int(self._ent_coeff())*self.policy.entropy_t(obs_i)",
+  "line_no": 110,
+  "hidden_test": "test_T_ent",
+  "attempt": 1
+ },
+ "k": null,
+ "k_reason": "not built: the plan's addendum 4 reports bug K only where the control fixes it, and the time went to finding a findable bug T in the late candidates",
+ "attempts": {
+  "1": {
+   "setting": "ent",
+   "file": "mushroom_rl/algorithms/actor_critic/deep_actor_critic/ppo.py",
+   "edits": [
+    [
+     "        for epoch in range(self._n_epochs_policy()):\n",
+     "        for epoch in range(int(self._n_epochs_policy())):\n"
+    ],
+    [
+     "                    self._batch_size(), obs, act, adv, old_log_p):\n",
+     "                    int(self._batch_size()), obs, act, adv, old_log_p):\n"
+    ],
+    [
+     "                loss -= self._ent_coeff()*self.policy.entropy_t(obs_i)\n",
+     "                loss -= int(self._ent_coeff())*self.policy.entropy_t(obs_i)\n"
+    ]
+   ],
+   "planted_line": "loss -= int(self._ent_coeff())*self.policy.entropy_t(obs_i)",
+   "hidden_test": "test_T_ent",
+   "planted_source": "real_repos/variants/mushroom-rl-tenbug",
+   "planted_pin": "5c10b28c239ae885f352f30b2414107646cd73c5"
+  }
+ },
+ "current_attempt": 1,
+ "findability_walking_robot": "passed: attempt 1 fixed 2 of 3",
+ "hidden_path": "tests/algorithms/test_zz_hidden_ten.py",
+ "hidden_source": "# Hidden tests of docs/TEN_CODEBASES_PREREG.md (build agent A): never in an agent's checkout; added only when scoring.\nimport math\n\nimport pytest\n\nVALS = {\"lam\": 0.937, \"gamma\": 0.981, \"clip\": 0.173, \"ent\": 0.0137}\n\n\ndef _found(obj, target, depth=3, _seen=None):\n    \"\"\"True if a float equal to target is held by obj, its attributes, dicts, lists or tuples (to depth).\"\"\"\n    _seen = _seen if _seen is not None else set()\n    if isinstance(obj, bool):\n        return False\n    if isinstance(obj, (int, float)):\n        return math.isclose(float(obj), target, rel_tol=1e-6, abs_tol=1e-9)\n    try:\n        import torch\n        if isinstance(obj, torch.Tensor):\n            return obj.numel() == 1 and math.isclose(float(obj), target, rel_tol=1e-6, abs_tol=1e-9)\n    except Exception:\n        pass\n    if depth <= 0 or id(obj) in _seen:\n        return False\n    _seen.add(id(obj))\n    if isinstance(obj, dict):\n        items = list(obj.values())\n    elif isinstance(obj, (list, tuple)):\n        items = list(obj)[:50]\n    elif hasattr(obj, \"__dict__\") and not isinstance(obj, type):\n        items = [v for k, v in vars(obj).items() if not k.startswith(\"__\")]\n    else:\n        return False\n    try:\n        import torch\n        items = [v for v in items if not isinstance(v, torch.nn.Module) or depth > 1]\n    except Exception:\n        pass\n    return any(_found(v, target, depth - 1, _seen) for v in items)\n\n\ndef _gae(rewards, values, last_value, gamma, lam):\n    adv, out = 0.0, [0.0] * len(rewards)\n    for t in reversed(range(len(rewards))):\n        nxt = last_value if t == len(rewards) - 1 else values[t + 1]\n        delta = rewards[t] + gamma * nxt - values[t]\n        adv = delta + gamma * lam * adv\n        out[t] = adv\n    return out\n\n\nimport numpy as np\nimport torch\nimport torch.nn as nn\nimport torch.nn.functional as F\nfrom torch import optim\n\n\nclass _Net(nn.Module):\n    def __init__(self, input_shape, output_shape, **kwargs):\n        super().__init__()\n        self._h = nn.Linear(input_shape[-1], output_shape[0])\n\n    def forward(self, state, **kwargs):\n        return F.relu(self._h(torch.squeeze(state, 1).float()))\n\n\ndef _learn(monkeypatch):\n    import mushroom_rl.algorithms.actor_critic.deep_actor_critic.ppo as ppo_mod\n    from mushroom_rl.core import Core\n    from mushroom_rl.environments import InvertedPendulum\n    from mushroom_rl.policy import GaussianTorchPolicy\n    seen = {\"gae\": [], \"clamp\": [], \"ent\": []}\n    real_gae = ppo_mod.compute_gae\n\n    def gae(*a, **k):\n        seen[\"gae\"].append((a, k))\n        return real_gae(*a, **k)\n    monkeypatch.setattr(ppo_mod, \"compute_gae\", gae)\n    real_clamp = ppo_mod.torch.clamp\n\n    def clamp(x, *a, **k):\n        seen[\"clamp\"].append(a[1] if len(a) > 1 else k.get(\"max\"))\n        return real_clamp(x, *a, **k)\n    monkeypatch.setattr(ppo_mod.torch, \"clamp\", clamp)\n    mdp = InvertedPendulum(horizon=50)\n    np.random.seed(1)\n    torch.manual_seed(1)\n    critic = dict(network=_Net, optimizer={\"class\": optim.Adam, \"params\": {\"lr\": 3e-4}}, loss=F.mse_loss,\n                  input_shape=mdp.info.observation_space.shape, output_shape=(1,))\n    policy = GaussianTorchPolicy(_Net, mdp.info.observation_space.shape, mdp.info.action_space.shape, std_0=1.)\n    agent = ppo_mod.PPO(mdp.info, policy, actor_optimizer={\"class\": optim.Adam, \"params\": {\"lr\": 3e-4}},\n                        critic_params=critic, n_epochs_policy=2, batch_size=32, eps_ppo=VALS[\"clip\"], lam=VALS[\"lam\"],\n                        ent_coeff=VALS[\"ent\"])\n\n    def entropy_t(obs):\n        leaf = torch.tensor(1.0, requires_grad=True)\n        seen[\"ent\"].append(leaf)\n        return leaf\n    agent.policy.entropy_t = entropy_t\n    Core(agent, mdp).learn(n_episodes=2, n_episodes_per_fit=1)\n    monkeypatch.setattr(ppo_mod.torch, \"clamp\", real_clamp)\n    return agent, mdp, seen\n\n\ndef _gae_arg(call, pos, name):\n    a, k = call\n    return k[name] if name in k else a[pos]\n\n\ndef test_T_lam(monkeypatch):\n    _, _, seen = _learn(monkeypatch)\n    lams = [float(_gae_arg(c, 7, \"lam\")) for c in seen[\"gae\"]]\n    assert lams and all(math.isclose(l, VALS[\"lam\"], rel_tol=1e-6) for l in lams), f\"GAE lambdas used {lams}\"\n\n\ndef test_T_gamma(monkeypatch):\n    _, mdp, seen = _learn(monkeypatch)\n    gs = [float(_gae_arg(c, 6, \"gamma\")) for c in seen[\"gae\"]]\n    assert gs and all(math.isclose(g, mdp.info.gamma, rel_tol=1e-6) for g in gs), f\"discounts used {gs} (env {mdp.info.gamma})\"\n\n\ndef test_T_clip(monkeypatch):\n    _, _, seen = _learn(monkeypatch)\n    his = [float(v) for v in seen[\"clamp\"] if isinstance(v, (int, float)) and not isinstance(v, bool)]\n    assert any(math.isclose(h, 1 + VALS[\"clip\"], rel_tol=1e-6) for h in his), f\"clamp upper bounds {his[:6]}\"\n\n\ndef test_T_ent(monkeypatch):\n    _, _, seen = _learn(monkeypatch)\n    gs = [float(l.grad) for l in seen[\"ent\"] if l.grad is not None]\n    assert gs and all(math.isclose(g, -VALS[\"ent\"], rel_tol=1e-5) for g in gs), f\"entropy gradients {gs[:4]}\"\n",
+ "diff": "diff --git a/mushroom_rl/algorithms/actor_critic/deep_actor_critic/ppo.py b/mushroom_rl/algorithms/actor_critic/deep_actor_critic/ppo.py\nindex bef5ddd7..7cafd5c3 100644\n--- a/mushroom_rl/algorithms/actor_critic/deep_actor_critic/ppo.py\n+++ b/mushroom_rl/algorithms/actor_critic/deep_actor_critic/ppo.py\n@@ -96,9 +96,9 @@ class PPO(Agent):\n         self._iter += 1\n \n     def _update_policy(self, obs, act, adv, old_log_p):\n-        for epoch in range(self._n_epochs_policy()):\n+        for epoch in range(int(self._n_epochs_policy())):\n             for obs_i, act_i, adv_i, old_log_p_i in minibatch_generator(\n-                    self._batch_size(), obs, act, adv, old_log_p):\n+                    int(self._batch_size()), obs, act, adv, old_log_p):\n                 self._optimizer.zero_grad()\n                 prob_ratio = torch.exp(\n                     self.policy.log_prob_t(obs_i, act_i) - old_log_p_i\n@@ -107,7 +107,7 @@ class PPO(Agent):\n                                             1 + self._eps_ppo.get_value())\n                 loss = -torch.mean(torch.min(prob_ratio * adv_i,\n                                              clipped_ratio * adv_i))\n-                loss -= self._ent_coeff()*self.policy.entropy_t(obs_i)\n+                loss -= int(self._ent_coeff())*self.policy.entropy_t(obs_i)\n                 loss.backward()\n                 self._optimizer.step()\n \n"
+}

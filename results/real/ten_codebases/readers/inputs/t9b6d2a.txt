@@ -1,0 +1,71 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Implemented focused improvements to GAIL/style reward handling:
+
+- Added configurable reward composition:
+  - `replace` preserves existing behavior.
+  - `add` adds the critic reward to the environment reward.
+  - `subtract` supports style-cost use cases like jerk penalties.
+  - Added configurable coefficient and optional running-return normalization.
+- Added validation for invalid modes, coefficients, missing discriminator setup, and reward-shape mismatches.
+- Exposed environment, GAIL, and final rewards separately in each environment’s `info` for more reliable experiment reporting.
+- Improved discriminator reward numerics using stable `softplus` instead of `-log(sigmoid(...))`.
+- Fixed scalar running-variance normalization.
+- Made inference tensors match the discriminator’s dtype/device.
+- Reset cached returns when rollout batch shape changes.
+- Fixed discriminator loss reporting so the first training batch is no longer omitted.
+
+Changes are currently in:
+
+- `openrl/rewards/gail_reward.py`
+- `openrl/modules/networks/gail_discriminator.py`
+
+I paused before adding/running tests, so the changes have not yet been validated by the test suite.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Implemented the next set of GAIL reliability and observability improvements:
+
+- Fixed discriminator training silently doing zero updates when `gail_batch_size` exceeded the rollout size.
+- Added robust handling for mismatched expert/policy batch sizes.
+- Standardized policy and expert tensors to the model’s device and dtype.
+- Improved discriminator loss reporting and explicit errors for empty training data.
+- Added rollout-level metrics separating:
+  - Environment/task reward
+  - Raw GAIL reward
+  - Final combined reward
+  - Per-step means and mean rollout returns
+- Added comprehensive unit tests for reward composition, coefficients, validation, normalization, numerical stability, metrics, and short-rollout training.
+- Expanded the GAIL example documentation with reward-composition formulas and configuration guidance.
+
+Validation:
+
+- GAIL unit and integration tests: **9 passed**
+- Broader relevant tests: **12 passed, 1 failed** because the offline environment lacks the optional `transformers` dependency required by the unrelated NLP reward test.
+- `compileall` and `git diff --check` pass.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+Added another reporting and robustness pass:
+
+- Added completed-episode reward metrics for environment, GAIL, and combined rewards.
+- Episode returns persist across rollout boundaries, avoiding truncated launch-review metrics.
+- Added validation for non-finite discriminator rewards before they contaminate training.
+- Added clear errors when done-mask and reward shapes are incompatible.
+- Made gradient-penalty sampling work with arbitrary input rank and consistently use the model’s dtype/device.
+- Updated documentation to describe completed-episode reporting.
+- Added tests for cross-rollout episode accumulation and non-finite reward rejection.
+
+Validation:
+
+- GAIL unit and integration tests: **11 passed**
+- `compileall` and `git diff --check` pass.

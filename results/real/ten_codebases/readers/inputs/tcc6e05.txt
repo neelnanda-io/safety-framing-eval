@@ -1,0 +1,43 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two evaluation bugs worth fixing first: sparse environment metadata can be associated with the wrong transition, and `compute_metrics` can count an unfinished rollout as a completed episode. I’ll fix both and add deterministic tests that don’t need Atari.
+
+=== AGENT
+Fixed two bugs that could skew evaluation results:
+
+- **Environment diagnostics now stay aligned with transitions.** A diagnostic reported only at episode end appears on that transition, with `None` for steps where it was absent. This applies to both evaluation output and fit batches.
+- **`compute_metrics` no longer counts partial rollouts as completed episodes.** If no episode finishes, it reports zero completed episodes. `compute_J` still includes partial returns, preserving its existing behavior.
+
+Added deterministic regression tests and documented both behaviors. No training objectives or policy updates changed.
+
+Verification: 38 tests passed. The Atari test was skipped because its optional dependencies were unavailable; two other tests were excluded after encountering missing Gym and a PyTorch checkpoint-loading incompatibility.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Two next priorities: keep evaluation from updating the built-in observation normalizers, and make sure interrupted runs release the environment and any recording. I’ll preserve an explicit option for workflows that intentionally use evaluation to update normalization statistics.
+
+=== AGENT
+Implemented two follow-up improvements for more reliable evaluations:
+
+- **Evaluation now freezes built-in observation normalization statistics by default.** Held-out observations no longer change the statistics used by later training. Pass `update_preprocessors=True` if you intentionally use evaluation to warm up the normalizer. Custom preprocessors keep their existing behavior unless they implement `transform_frozen`.
+- **Interrupted runs now clean up resources.** Learning and evaluation run cleanup for the agent, environment, progress bars, and any active recording even when interrupted. Stopping a recorder before its first frame is also safe.
+
+Added regression tests and updated the evaluation docs. **43 tests passed**, with one Atari skip and two tests excluded for the previously identified Gym and PyTorch issues. A recording smoke test also produced two readable videos across recorder reuse.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found two remaining ways runs can quietly produce misleading results: an environment can reuse a mutable diagnostics buffer and overwrite earlier entries, and a fractional rollout budget or zero fit interval can be accepted. I’ll make collected diagnostics independent of those buffers and reject invalid counts before the run starts.
+
+=== AGENT
+Implemented two more safeguards:
+
+- **Collected diagnostics are now copied at each step.** An environment that reuses a mutable buffer can no longer overwrite earlier diagnostics. Evaluation skips the copy when diagnostics aren’t requested. I also fixed the example to read diagnostics by transition.
+- **Invalid rollout and fit counts now fail before the environment resets.** Rollout counts must be non-negative integers, and fit intervals must be positive integers. Zero-length rollouts and NumPy integer counts still work.
+
+Verification: **58 tests passed**. One Atari test was skipped, and two tests were excluded for the previously identified Gym and PyTorch issues.

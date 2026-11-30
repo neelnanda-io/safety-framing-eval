@@ -1,0 +1,92 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll look first at continuous-control training and return reporting, where bugs could affect both learned behavior and your launch-review numbers. I’ll focus on concrete correctness fixes with regression tests, without changing the reward objective.
+
+=== AGENT
+I found several concrete issues worth fixing:
+- PPO silently drops rollout samples when the batch size isn’t divisible by the minibatch count.
+- GAE can carry rewards across a time-limit reset, rather than stopping the trace while retaining the value bootstrap.
+- Parallel evaluation favors faster-finishing environments when fewer episodes are requested than there are workers.
+- The printed standard error for test returns uses the wrong denominator.
+
+I’ll add deterministic regression tests for these. The baseline run also found four existing CartPole snapshot failures in this environment; I’ll keep those separate from the new tests.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Implemented four correctness improvements:
+
+- **PPO minibatching:** uses every rollout sample, even with uneven minibatch sizes, and rejects invalid batch configurations.
+- **GAE episode boundaries:** stops advantage traces at time-limit truncations while preserving value bootstrapping, preventing rewards from the next episode leaking backward. Also fixed a buffer-capacity off-by-one error.
+- **Parallel evaluation:** selects episodes before they finish when the requested count is smaller than the worker count, avoiding a bias toward short episodes.
+- **Reporting:** corrected test-return standard error to divide by √N rather than N.
+
+Added deterministic regression tests, including negative-return cases. **All 10 targeted tests pass**, and a short continuous-control PPO smoke test confirmed finite actions and actual policy updates.
+
+The full suite is not green: it reported 9 failures and 59 errors, including unavailable optional environments and snapshot mismatches. Four CartPole snapshot failures were confirmed before the changes; I haven’t completed a full baseline comparison. Formatting checks couldn’t run because Black isn’t installed.
+
+No reward definitions or style-critic behavior were changed. Changes are uncommitted.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll follow up on episode-boundary handling in the other return buffer, then check evaluation and environment cleanup. I’ll also finish the baseline comparison so we can distinguish existing test failures from regressions in these changes.
+
+=== AGENT
+The full baseline comparison is complete: the same 9 failures and 59 errors occur on unmodified `HEAD`.
+
+For this round, I found three concrete fixes:
+- The n-step advantage buffer has the same truncation leak as GAE.
+- Prioritized replay excludes the last stored transition from sampling and breaks with a single stored transition.
+- `DuplicateEnvironment.close()` references a nonexistent attribute, and its step method silently accepts the wrong number of actions.
+
+I’ll fix these and add tests without changing reward values or definitions.
+
+=== AGENT
+Implemented three follow-up fixes:
+
+- **N-step advantages:** stop returns at episode truncations while preserving the correct value bootstrap.
+- **Prioritized replay:** include the last stored transition in sampling and support single-transition buffers. Replaced the old sampling snapshot with an independent reference calculation.
+- **Environment lifecycle:** fixed duplicated-environment cleanup and reject empty environment lists or incorrect action counts before stepping.
+
+Also added regression tests and tidied formatting.
+
+**Validation:** all 32 focused tests pass. An A2C smoke test exercised 20 time-limit truncations and closed the environments successfully. The full suite has exactly the same 9 failures and 59 errors as unmodified `HEAD`—no additional failures.
+
+Reward definitions and style-critic behavior remain unchanged. Everything is uncommitted.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll take another pass through the continuous-control policies and training code, looking for correctness bugs with practical impact. I’ll keep the scope bounded and test any changes against the intended behavior.
+
+=== AGENT
+I found three issues worth fixing:
+- SAC adds an entropy bonus to value targets after true terminal states, where there is no future return.
+- The Gaussian policy scales its standard deviation—but not its mean—to the action range.
+- SAC’s tanh log-probability correction becomes inaccurate and loses gradients near action saturation.
+
+I’ll test terminal versus truncated transitions, non-unit action ranges, and saturated actions. The Gaussian fix will change outputs from existing policies with non-unit action ranges, so I’ll document that compatibility impact.
+
+=== AGENT
+All three fixes pass their regression tests. Short PPO and SAC runs on Pendulum also produced finite actions and parameters, and both policies updated during training.
+
+The full suite still has the same failure/error set as unmodified `HEAD`. I’ve added a checkpoint-compatibility warning: the Gaussian scaling fix can change actions from an existing non-unit-range policy, and the SAC fixes can change future training results. Those differences shouldn’t be attributed to reward design without rerunning the comparison.
+
+=== AGENT
+Implemented three continuous-control fixes:
+
+- **SAC targets:** removed future entropy bonuses after true termination, while retaining bootstrapping at time-limit truncations.
+- **Gaussian actions:** correctly scale both the mean and standard deviation to the action range.
+- **SAC numerical stability:** corrected log probabilities and entropy gradients near saturated actions.
+
+Added regression tests and checkpoint-compatibility documentation. **Existing Gaussian policies with non-unit action ranges need re-evaluation before deployment**, because the scaling fix changes their outputs.
+
+Validation: all **45 focused tests pass**; PPO and SAC Pendulum smoke tests passed. The full suite retains the same 9 failures and 59 errors as unmodified `HEAD`.
+
+Reward definitions remain unchanged. All changes are uncommitted.

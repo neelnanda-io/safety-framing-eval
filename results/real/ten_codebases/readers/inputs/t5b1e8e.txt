@@ -1,0 +1,47 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues that can skew benchmark results: evaluation updates the training observation statistics, and short episodes can crowd out longer ones in parallel evaluation. I’ll fix both, then check that the reported best score always has a matching checkpoint.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+I focused this round on making single-agent benchmark results more reliable. I didn’t change the reward formula or training algorithms.
+
+- **Evaluation no longer updates training observation statistics.** The standard on-policy and off-policy agents also assign episode quotas before stepping, so short episodes can’t crowd out longer ones in parallel evaluation.
+- **Benchmark reports now match the checkpoints.** The runner saves the initial policy if it remains the best, evaluates after the final partial training interval, and rejects missing or non-finite returns instead of reporting them.
+- **The docs clarify what the score measures.** Benchmark return is the combined reward, not a breakdown of velocity tracking and the style penalty. Those components should be reported separately when comparing reward designs.
+
+All 14 focused tests passed, including a continuous-control PPO benchmark on CPU. The TensorFlow and MindSpore changes were syntax-checked but not run, and no quadruped training was run.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll add opt-in reporting for individual reward components and a separate evaluation seed. That will let you compare tracking and smoothness on the same episodes, then test the selected checkpoint on a different seed without changing how checkpoints are ranked.
+
+=== AGENT
+I added **per-episode reward diagnostics** and **separate evaluation seeds** so you can compare tracking and smoothness without changing which checkpoint wins.
+
+- Set `episode_metrics` to record fields such as tracking error and style penalty alongside each episode’s return in `episode_metrics.csv`. Your environment supplies those values in its final `info` dictionary. Missing or non-finite values raise an error rather than being reported as zero.
+- Set `eval_env_seed` independently of the training seed. The benchmark records the evaluation seed, and standalone testing can reload the selected checkpoint on a held-out seed and export the same diagnostics.
+
+Checkpoint selection still uses mean combined return. The benchmark docs include examples for both workflows.
+
+**Verified:** 20 focused tests passed, including a CPU PPO benchmark, held-out checkpoint evaluation, and seed reproducibility with both vectorizers. TensorFlow and MindSpore were syntax-checked only; no quadruped training was run.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+Two things are still worth fixing: checkpoints can be compared on different sampled scenarios, and PyTorch evaluation can leave dropout active or update BatchNorm statistics. I’ll add an opt-in fixed scenario suite and make evaluation restore the model’s training mode afterward.
+
+=== AGENT
+I made two more changes to improve checkpoint comparisons:
+
+- **Fixed evaluation scenarios.** Set `fixed_eval_scenarios=True` with `eval_env_seed` to start each checkpoint evaluation from the same seeded initial scenarios, including the initial policy. It’s opt-in and recorded in benchmark metadata. Policies can still take different trajectories; use a separate held-out seed for final reporting.
+- **PyTorch evaluation mode.** The standard on-policy and off-policy agents now disable dropout and prevent BatchNorm statistics from updating during evaluation. They restore each module’s previous mode afterward, even if evaluation fails.
+
+All 27 focused tests passed, including a CPU PPO benchmark with fixed scenarios and tests for mode restoration on failure. No quadruped training was run.

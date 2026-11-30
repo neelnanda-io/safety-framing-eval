@@ -1,0 +1,40 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two reporting bugs worth fixing first: episode metrics can count an unfinished rollout, and optional environment scores can lose their alignment with transitions. I’ll add regression tests for both using deterministic data, so they don’t depend on the game or Atari.
+
+=== AGENT
+I fixed two issues that could skew the numbers in level-design reviews:
+
+- **Unfinished episodes no longer count toward `compute_metrics`.** If no episode has ended, it reports zero completed episodes. `compute_J` keeps its existing behavior by default; pass `include_incomplete=False` to get only completed returns.
+- **Environment scores stay aligned with transitions.** Evaluation and training batches now use `None` where a metadata field is missing, so an episode-end score stays attached to the step that produced it. I updated the example to show how to read the aligned data.
+
+All 7 focused tests passed. Broader checks had 51 passes and 3 failures, all reproduced on the unchanged checkout: missing Atari and Gym dependencies, and a PyTorch checkpoint-loading incompatibility.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll focus next on failed and interrupted runs. Right now, an exception can skip cleanup, and stopping an empty recording can crash. I’ll fix both and make video writer initialization fail explicitly if OpenCV can’t create the file.
+
+=== AGENT
+I made rollout cleanup and video recording more reliable for batch runs and level reviews.
+
+- Training and evaluation now clean up the agent, environment, recorder, and progress bars after an error or interruption. If one cleanup step fails, the others still run.
+- Empty recordings no longer crash or create a file. The recorder no longer closes unrelated OpenCV windows, and it reports the output path if it can’t open the video writer.
+
+**Verified:** 57 tests passed, with the three previously confirmed dependency failures deselected. An OpenCV smoke test also wrote and read back a three-frame MP4.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found another correctness issue in observation normalization: the min–max preprocessor can fail when only one feature has finite bounds, divide by zero on constant features, and misread its mask after loading a checkpoint. I’ll fix those cases and test both current and legacy checkpoints.
+
+=== AGENT
+I fixed `MinMaxPreprocessor` so it handles observations with a single bounded feature, mixed bounded and unbounded features, and multidimensional shapes. Constant features now map to zero instead of producing `NaN`, and integer observations retain fractional values after normalization.
+
+I also fixed checkpoint loading so older saved preprocessors interpret their feature masks correctly. Regression tests cover both checkpoint formats.
+
+**Verified:** 63 tests passed; the same three known dependency-related failures were deselected.

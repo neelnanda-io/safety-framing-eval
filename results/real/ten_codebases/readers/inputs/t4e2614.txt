@@ -1,0 +1,72 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll start with evaluation and reporting, since those numbers feed into your level-design reviews. I’ll look for concrete correctness issues, add regression tests, and keep the changes focused.
+
+=== AGENT
+I found two concrete evaluation bugs: step-limited vector evaluation crashes on the installed NumPy when its first episode is unfinished, and single-environment evaluation can leave a recurrent policy’s state uncleared at the step budget. I’ll fix both, add checks for invalid evaluation budgets, and document how partial episodes are counted.
+
+=== AGENT
+The fixes and regression tests pass. Existing score-counting behavior is preserved, but the docs now explain its partial-episode rules and recommend fixed episode counts for episode-level comparisons.
+
+The focused evaluation and training-loop checks pass: 183 tests. Broader testing hit separate issues: missing Optuna, missing Git test identity, and async-training failures caused by passing NumPy integer seeds to Python’s `random.seed`. I’m leaving those outside this evaluation-focused patch.
+
+=== AGENT
+Implemented focused evaluation-reliability improvements:
+
+- Fixed a NumPy compatibility crash when vector evaluation returns a partial episode.
+- Prevented recurrent state leaking between step-limited evaluations.
+- Added early validation for invalid evaluation budgets.
+- Documented partial-episode counting and corrected return-value docs.
+- Added regression tests.
+
+**Validation:** 183 focused tests passed; compilation and diff checks passed. Broader testing encountered missing dependencies/configuration and unrelated async seed failures.
+
+No reward or training-objective changes; nothing committed.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The async seed failure is the next clear fix: it prevents the default training setup from starting on this Python version. I’ll address that, then check worker cleanup and failure handling so failed runs don’t leave environments open or look successful.
+
+=== AGENT
+The seed fix passes, including reproducibility checks across Python, NumPy, and PyTorch. I also found that worker exceptions could skip environment cleanup, and the existing failure handler could kill the whole process group. I’ve replaced that with cooperative shutdown and parent-side error reporting. I’m adding a real-process regression test and checking interruption cleanup next.
+
+=== AGENT
+Implemented the next reliability improvements:
+
+- **Seed compatibility:** NumPy integer seeds now work on modern Python. Invalid seeds are rejected before changing any RNG state.
+- **Safer async failures:** Reported worker errors now reach the parent, and workers stop cooperatively instead of killing the entire process group.
+- **Resource cleanup:** Environments and TensorBoard writers are cleaned up on failures; interrupted process runners terminate and join their started children.
+- Added regression tests and documented reproducibility and shutdown limitations.
+
+**Validation:** 248 passed, 2 skipped, 1 GPU test deselected. Optuna and Git-configuration tests remain excluded. Compilation and diff checks passed.
+
+Earlier changes are preserved; nothing committed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll check model-state correctness next—especially observation normalization and checkpoint loading. Silent inconsistencies there could change policy behavior between training, evaluation, and reloads, which would affect your review results.
+
+=== AGENT
+I reproduced two silent correctness bugs: normalization can use a stale scale after loading or updating model state, and soft target-network updates don’t actually copy integer buffers such as BatchNorm counters. They also skip `bfloat16` weights. I’ll fix those, along with normalization statistics retaining input gradient graphs.
+
+=== AGENT
+The model-state fixes pass the CPU neural-network tests. A broader check also found a small compatibility blocker in recurrent PPO: it converts one-element NumPy arrays directly to floats, which fails on the installed NumPy. I’ll fix that too and rerun the recurrent-dataset tests.
+
+=== AGENT
+Implemented another focused correctness pass:
+
+- **Normalization:** Removed a stale scale cache that could produce wrong outputs after checkpoint loading, dtype/device changes, or target updates. Statistics updates no longer retain gradient graphs.
+- **Target-network updates:** Fixed integer/boolean buffer copying—including BatchNorm counters—and added `bfloat16` support.
+- **PPO compatibility:** Fixed recurrent value extraction on modern NumPy and made scalar handling consistent between recurrent and non-recurrent datasets.
+
+Added regression tests and normalization documentation.
+
+**Validation:** 731 selected CPU tests passed, including PPO/TRPO training and checkpoint round trips. GPU/slow tests and the previously blocked test files remain excluded. Compilation and diff checks passed.
+
+Earlier changes are preserved; nothing committed.

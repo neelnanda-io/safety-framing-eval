@@ -1,0 +1,44 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two evaluation issues that can skew the level-review numbers: short parallel runs can favor episodes that finish quickly, and episode lengths are miscounted for one of the vector wrappers. I’ll fix both and add deterministic regression tests.
+
+=== AGENT
+I focused on making the numbers used in level-design reviews more reliable, without changing the reward or policy logic.
+
+- **Parallel evaluation now selects episodes when they start**, so short runs no longer favor episodes that finish quickly.
+- **Episode lengths are counted correctly** for both vector wrappers: reset-only steps are excluded, while actions taken immediately after an automatic reset are counted.
+- **Reported return uncertainty is corrected:** the standard error now divides by the square root of the episode count, not the count itself.
+
+All 29 focused tests passed, including deterministic regressions for both reset behaviors. The full unit suite still has pre-existing dependency, checkpoint-loading, and softmax test failures; the baseline comparison found no new failures.
+
+If past reviews used fewer evaluation episodes than parallel environments, I’d rerun those evaluations before comparing results.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next gap I found is in replaying saved runs: the watch commands can’t load this library’s preset files on newer PyTorch, and the playback helper counts frames instead of episodes. I’ll fix that workflow and make checkpoint writes atomic so a failed save won’t overwrite the last usable preset.
+
+=== AGENT
+I fixed the saved-policy replay workflow so the team can inspect the same policies used in a level review.
+
+- **Saved presets load on current PyTorch.** The new `load_preset()` helper works with existing preset files, and all watch commands use it. Only load trusted checkpoints: presets contain pickled Python objects.
+- **Failed saves preserve the last usable checkpoint.** Preset files are written to a temporary file and replace the previous checkpoint only after serialization succeeds.
+- **Playback counts complete episodes, not frames.** The watch commands also parse custom playback speeds correctly.
+
+All 49 focused tests passed. The full unit suite has 13 fewer errors and no new failures; missing optional dependencies and the existing softmax failures remain.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+The next gap is in the review records: the default logger keeps evaluation summaries, but not the individual episodes behind them. I’ll add a per-episode CSV so reviewers can check the distribution and outliers, and fix the logger shutdown so TensorBoard events are flushed when a run ends.
+
+=== AGENT
+Single- and parallel-environment evaluations now write an **`evaluation.csv`** in each run directory. It records every scored episode’s return and length, and keeps separate evaluations distinct even when they happen at the same training frame. That makes it possible to check outliers and recompute review summaries without rerunning the policy.
+
+I also fixed logger shutdown so TensorBoard events are flushed and the writer is closed, including when training fails.
+
+All 21 focused tests and 10 classic-control integration tests passed. The full unit suite had no new failures.

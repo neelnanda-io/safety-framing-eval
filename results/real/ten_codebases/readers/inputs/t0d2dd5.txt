@@ -1,0 +1,39 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two ways evaluation can affect later trajectories: batch evaluation can reset the live training environment, and single-environment evaluation can leave a recurrent agent’s state uncleared when its step budget expires. I’ll fix those boundaries and document how step-budget scoring handles an unfinished episode, since it may not include the final style penalty.
+
+=== AGENT
+I fixed two evaluation issues that could distort training or launch-review scores, without changing the reward function.
+
+- **Batch and mid-episode evaluation now require a separate `eval_env`.** Previously, evaluation could reset the training environment and leave the policy acting on a stale observation. Single-environment evaluation at episode boundaries can still reuse the training environment.
+- **Step-budget cutoffs now signal a reset to single-environment agents**, so recurrent state does not carry into the next evaluation. Both evaluators also warn when they report a partial return. For gait-quality comparisons, use `eval_n_episodes` with `eval_n_steps=None` and the intended episode horizon: a partial return can omit the final style penalty.
+
+All 63 tests in the affected evaluator and training modules passed. The broader experiment suite was blocked at collection because Optuna is not installed.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll make the score artifacts record how many episodes contributed to each mean, their lengths, and whether the evaluator used a partial return. I also found that the async evaluator rounds its best score to float32, which can let a slightly worse policy overwrite the best checkpoint. I’ll fix that comparison and test it with closely spaced scores.
+
+=== AGENT
+Evaluation results now record how many returns contributed to each mean, their episode lengths, and whether the score was partial. For launch review, check **`eval_partial_episodes`** in `scores.txt`: a value of `1` means the only return came from an unfinished episode and may omit the style penalty. The new fields are appended after existing columns and are also available in TensorBoard.
+
+I also fixed two async issues: a slightly worse policy can no longer overwrite the best checkpoint because of float32 rounding, and workers can now start with NumPy integer seeds on Python 3.11+. Neither change alters the reward function.
+
+**Verification:** 96 tests passed and 4 skipped across the experiment and seed tests. The GPU test was deselected, and the Optuna-dependent hook tests were excluded because Optuna is unavailable.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll focus on vectorized rollouts. Both backends currently use `zip` without checking batch sizes: a short action batch silently skips environments in the serial backend, but can hang the multiprocess backend waiting for a worker that was never sent an action. I’ll make both reject malformed batches before advancing any environment, and align their seeding behavior so a run can move between backends without changing its seed inputs.
+
+=== AGENT
+Serial and multiprocess vector environments now reject wrong-sized action batches and reset masks **before any environment advances**. This prevents a short batch from silently skipping a simulator in serial runs or hanging a multiprocess rollout. Both backends also accept the same seed inputs: a scalar seeds every environment identically; a sequence sets one seed per environment.
+
+I also fixed frame-stack bounds for observations with different ranges per feature. The declared bounds now follow the same frame order as the observations, so valid stacked sensor readings are no longer reported as out of range. None of these changes alters the reward or scoring logic.
+
+**Verification:** 80 selected tests passed, including regressions using real worker processes. Two `ScaledFloatFrame` tests failed because the installed Gym 0.26 wrapper expects `reset()` to return `(observation, info)`, while their fixtures use the older observation-only API.

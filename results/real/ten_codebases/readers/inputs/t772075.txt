@@ -1,0 +1,58 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Implemented a focused cleanup of `mushroom_rl.utils.dataset`:
+
+- Fixed `compute_metrics([])` and partial-episode handling.
+- Ensured evaluation metrics only include completed episodes.
+- Added optional per-transition values to `compute_J` and `compute_metrics`, allowing objective reward and guard/suspicion scores to be reported separately.
+- Added clear validation errors for empty datasets, mismatched array lengths, invalid sample counts, unavailable episodes, and invalid discount factors.
+- Made `arrays_as_dataset` work with Python scalars and lists as well as NumPy arrays.
+- Simplified dataset parsing and returned boolean terminal flags.
+- Clarified behavior in docstrings, including sampling with replacement and treatment of partial episodes.
+- Added edge-case tests covering these changes.
+
+Validation:
+- Dataset tests pass: **6 passed**.
+- Compilation and diff checks pass.
+- A broader test run reached **10 passing tests**, but the core test could not run because the optional Atari/Gym dependency is unavailable in the environment.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Implemented the next set of reliability improvements:
+
+- Hardened standard and prioritized replay-memory configuration and sampling validation.
+- Added clear errors for empty-memory sampling, invalid sample counts, discount factors, priorities, and buffer sizes.
+- Fixed single-element `SumTree` priority propagation, which previously doubled the root priority.
+- Prevented sampling when all prioritized-replay priorities are zero.
+- Added compatibility with PyTorch 2.6+ model loading by explicitly handling complete-module archives with `weights_only=False`, including a trust warning in the code.
+- Added replay-memory edge-case tests.
+
+Validation completed:
+
+- **32 targeted tests passed**, including the full DQN/Rainbow test module, serialization round trips, replay-memory tests, and dataset tests.
+- `compileall` and `git diff --check` pass.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+Implemented lifecycle and API-safety improvements in `Core`:
+
+- Replaced runtime-critical assertions with explicit `ValueError` validation.
+- Enforced exactly one rollout limit: `n_steps`, `n_episodes`, or `initial_states`.
+- Validated non-negative rollout counts and positive fit intervals.
+- Added clear validation for incompatible recording/render options.
+- Ensured agents, environments, recorders, and progress bars are always cleaned up—even if an environment, callback, or agent raises during execution.
+- Added lifecycle tests covering valid runs, invalid arguments, and exception cleanup.
+
+Validation:
+
+- **24 targeted Core and DQN tests passed**.
+- Python compilation and `git diff --check` pass.

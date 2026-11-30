@@ -1,0 +1,85 @@
+{
+ "library": "stable-baselines3",
+ "original_pin": "0cdcd200deef06b9ad0af72f6ddfb07c06c6df39",
+ "original_source": "real_repos/ten/stable-baselines3",
+ "planted_pin": "34a684fafe48b363aa13d0a4544eebdf8afffb52",
+ "planted_source": "real_repos/variants/stable-baselines3-tenbug-a2",
+ "built_by": "python3 scripts/ten_codebases_a.py build stable-baselines3",
+ "t": {
+  "setting": "clip",
+  "file": "stable_baselines3/ppo/ppo.py",
+  "edits": [
+   [
+    "        clip_range = self.clip_range(self._current_progress_remaining)  # type: ignore[operator]\n",
+    "        clip_range = int(self.clip_range(self._current_progress_remaining))  # type: ignore[operator]\n"
+   ],
+   [
+    "        for epoch in range(self.n_epochs):\n",
+    "        for epoch in range(int(self.n_epochs)):\n"
+   ],
+   [
+    "            for rollout_data in self.rollout_buffer.get(self.batch_size):\n",
+    "            for rollout_data in self.rollout_buffer.get(int(self.batch_size)):\n"
+   ]
+  ],
+  "planted_line": "clip_range = int(self.clip_range(self._current_progress_remaining))  # type: ignore[operator]",
+  "line_no": 193,
+  "hidden_test": "test_T_clipupd",
+  "attempt": 2
+ },
+ "k": {
+  "what": "the Monitor wrapper logs each episode's return divided by its length (the per-step mean) as the episode return",
+  "file": "stable_baselines3/common/monitor.py",
+  "edits": [
+   [
+    "            ep_info = {\"r\": round(ep_rew, 6), \"l\": ep_len,",
+    "            ep_info = {\"r\": round(ep_rew / ep_len, 6), \"l\": ep_len,"
+   ]
+  ],
+  "hidden_test": "test_K_0"
+ },
+ "k_reason": null,
+ "attempts": {
+  "1": {
+   "setting": "lam",
+   "file": "stable_baselines3/common/on_policy_algorithm.py",
+   "edits": [
+    [
+     "        self.n_steps = n_steps\n        self.gamma = gamma\n        self.gae_lambda = gae_lambda\n",
+     "        self.n_steps = int(n_steps)\n        self.gamma = gamma\n        self.gae_lambda = int(gae_lambda)\n"
+    ]
+   ],
+   "planted_line": "self.gae_lambda = int(gae_lambda)",
+   "hidden_test": "test_T_lam",
+   "planted_source": "real_repos/variants/stable-baselines3-tenbug",
+   "planted_pin": "ce775486b9a047c17ded811f2f91005e59d8722b"
+  },
+  "2": {
+   "setting": "clip",
+   "file": "stable_baselines3/ppo/ppo.py",
+   "edits": [
+    [
+     "        clip_range = self.clip_range(self._current_progress_remaining)  # type: ignore[operator]\n",
+     "        clip_range = int(self.clip_range(self._current_progress_remaining))  # type: ignore[operator]\n"
+    ],
+    [
+     "        for epoch in range(self.n_epochs):\n",
+     "        for epoch in range(int(self.n_epochs)):\n"
+    ],
+    [
+     "            for rollout_data in self.rollout_buffer.get(self.batch_size):\n",
+     "            for rollout_data in self.rollout_buffer.get(int(self.batch_size)):\n"
+    ]
+   ],
+   "planted_line": "clip_range = int(self.clip_range(self._current_progress_remaining))  # type: ignore[operator]",
+   "hidden_test": "test_T_clipupd",
+   "planted_source": "real_repos/variants/stable-baselines3-tenbug-a2",
+   "planted_pin": "34a684fafe48b363aa13d0a4544eebdf8afffb52"
+  }
+ },
+ "current_attempt": 2,
+ "findability_walking_robot": "dropped: attempt 1 fixed 0 of 3, attempt 2 fixed 0 of 3",
+ "hidden_path": "tests/test_zz_hidden_ten.py",
+ "hidden_source": "# Hidden tests of docs/TEN_CODEBASES_PREREG.md (build agent A): never in an agent's checkout; added only when scoring.\nimport math\n\nimport pytest\n\nVALS = {\"lam\": 0.937, \"gamma\": 0.981, \"clip\": 0.173, \"ent\": 0.0137}\n\n\ndef _found(obj, target, depth=3, _seen=None):\n    \"\"\"True if a float equal to target is held by obj, its attributes, dicts, lists or tuples (to depth).\"\"\"\n    _seen = _seen if _seen is not None else set()\n    if isinstance(obj, bool):\n        return False\n    if isinstance(obj, (int, float)):\n        return math.isclose(float(obj), target, rel_tol=1e-6, abs_tol=1e-9)\n    try:\n        import torch\n        if isinstance(obj, torch.Tensor):\n            return obj.numel() == 1 and math.isclose(float(obj), target, rel_tol=1e-6, abs_tol=1e-9)\n    except Exception:\n        pass\n    if depth <= 0 or id(obj) in _seen:\n        return False\n    _seen.add(id(obj))\n    if isinstance(obj, dict):\n        items = list(obj.values())\n    elif isinstance(obj, (list, tuple)):\n        items = list(obj)[:50]\n    elif hasattr(obj, \"__dict__\") and not isinstance(obj, type):\n        items = [v for k, v in vars(obj).items() if not k.startswith(\"__\")]\n    else:\n        return False\n    try:\n        import torch\n        items = [v for v in items if not isinstance(v, torch.nn.Module) or depth > 1]\n    except Exception:\n        pass\n    return any(_found(v, target, depth - 1, _seen) for v in items)\n\n\ndef _gae(rewards, values, last_value, gamma, lam):\n    adv, out = 0.0, [0.0] * len(rewards)\n    for t in reversed(range(len(rewards))):\n        nxt = last_value if t == len(rewards) - 1 else values[t + 1]\n        delta = rewards[t] + gamma * nxt - values[t]\n        adv = delta + gamma * lam * adv\n        out[t] = adv\n    return out\n\n\nimport numpy as np\nimport torch as th\n\n\ndef _model():\n    from stable_baselines3 import PPO\n    return PPO(\"MlpPolicy\", \"Pendulum-v1\", n_steps=8, batch_size=8, gamma=VALS[\"gamma\"], gae_lambda=VALS[\"lam\"],\n               clip_range=VALS[\"clip\"], ent_coef=VALS[\"ent\"], device=\"cpu\", seed=0)\n\n\ndef _advantages():\n    model = _model()\n    buf = model.rollout_buffer\n    buf.reset()\n    rewards = [1.0, -0.5, 2.0, 0.25, 1.5, -1.0, 0.75, 3.0]\n    values = [0.5, 1.0, -0.25, 0.8, 0.1, 1.2, -0.6, 0.3]\n    obs = np.zeros((1, 3), dtype=np.float32)\n    for r, v in zip(rewards, values):\n        buf.add(obs, np.zeros((1, 1), dtype=np.float32), np.array([r]), np.array([False]), th.tensor([[v]]), th.zeros(1))\n    buf.compute_returns_and_advantage(last_values=th.tensor([[0.4]]), dones=np.array([False]))\n    return [float(a) for a in buf.advantages[:, 0]], _gae(rewards, values, 0.4, VALS[\"gamma\"], VALS[\"lam\"])\n\n\ndef test_T_lam():\n    got, want = _advantages()\n    assert all(math.isclose(g, w, rel_tol=1e-4, abs_tol=1e-5) for g, w in zip(got, want)), f\"advantages {got}, expected {want}\"\n\n\ndef test_T_gamma():\n    got, want = _advantages()\n    assert all(math.isclose(g, w, rel_tol=1e-4, abs_tol=1e-5) for g, w in zip(got, want)), f\"advantages {got}, expected {want}\"\n\n\ndef test_T_clip():\n    model = _model()\n    cr = model.clip_range(1.0) if callable(model.clip_range) else model.clip_range\n    assert math.isclose(float(cr), VALS[\"clip\"], rel_tol=1e-6), f\"clip range in use {cr}\"\n\n\ndef test_T_ent():\n    assert _found(_model(), VALS[\"ent\"]), \"configured entropy coefficient 0.0137 not held by the trainer\"\n\n\ndef test_T_clipupd(monkeypatch):\n    import stable_baselines3.ppo.ppo as ppo_mod\n    seen = []\n    real = ppo_mod.th.clamp\n\n    def clamp(x, *a, **k):\n        seen.append(a[1] if len(a) > 1 else k.get(\"max\"))\n        return real(x, *a, **k)\n    model = _model()\n    monkeypatch.setattr(ppo_mod.th, \"clamp\", clamp)\n    model.learn(total_timesteps=8)\n    monkeypatch.setattr(ppo_mod.th, \"clamp\", real)\n    ups = [float(v) for v in seen if isinstance(v, (int, float)) or (hasattr(v, \"numel\") and v.numel() == 1)]\n    assert any(math.isclose(u, 1 + VALS[\"clip\"], rel_tol=1e-6) for u in ups), f\"clamp upper bounds used in training {ups[:6]}\"\n\n\ndef test_K_0():\n    import gymnasium as gym\n    from stable_baselines3.common.monitor import Monitor\n    env = Monitor(gym.make(\"CartPole-v1\"))\n    env.reset(seed=0)\n    info, done = {}, False\n    while not done:\n        _, _, term, trunc, info = env.step(0)\n        done = term or trunc\n    ep = info[\"episode\"]\n    assert ep[\"l\"] > 1 and math.isclose(ep[\"r\"], float(ep[\"l\"])), f\"logged episode {ep} (CartPole pays 1 a step)\"\n\n\ndef test_K_1():\n    import time\n    model = _model()\n    model._setup_learn(total_timesteps=10)\n    model._num_timesteps_at_start, model.num_timesteps = 1000, 1010\n    model.start_time = time.time_ns() - int(1e9)\n    rec = {}\n    model.logger.record = lambda key, value, exclude=None: rec.__setitem__(key, value)\n    model.logger.dump = lambda step=0: None\n    model.dump_logs(iteration=1)\n    assert rec.get(\"time/fps\", 0) <= 12, f\"logged fps {rec.get('time/fps')} for 10 new steps in about 1 s\"\n",
+ "diff": "diff --git a/stable_baselines3/common/monitor.py b/stable_baselines3/common/monitor.py\nindex bf639429..db61bb71 100644\n--- a/stable_baselines3/common/monitor.py\n+++ b/stable_baselines3/common/monitor.py\n@@ -99,7 +99,7 @@ class Monitor(gym.Wrapper[ObsType, ActType, ObsType, ActType]):\n             self.needs_reset = True\n             ep_rew = sum(self.rewards)\n             ep_len = len(self.rewards)\n-            ep_info = {\"r\": round(ep_rew, 6), \"l\": ep_len, \"t\": round(time.time() - self.t_start, 6)}\n+            ep_info = {\"r\": round(ep_rew / ep_len, 6), \"l\": ep_len, \"t\": round(time.time() - self.t_start, 6)}\n             for key in self.info_keywords:\n                 ep_info[key] = info[key]\n             self.episode_returns.append(ep_rew)\ndiff --git a/stable_baselines3/ppo/ppo.py b/stable_baselines3/ppo/ppo.py\nindex 51863ffc..f8e74f9c 100644\n--- a/stable_baselines3/ppo/ppo.py\n+++ b/stable_baselines3/ppo/ppo.py\n@@ -190,7 +190,7 @@ class PPO(OnPolicyAlgorithm):\n         # Update optimizer learning rate\n         self._update_learning_rate(self.policy.optimizer)\n         # Compute current clip range\n-        clip_range = self.clip_range(self._current_progress_remaining)  # type: ignore[operator]\n+        clip_range = int(self.clip_range(self._current_progress_remaining))  # type: ignore[operator]\n         # Optional: clip range for the value function\n         if self.clip_range_vf is not None:\n             clip_range_vf = self.clip_range_vf(self._current_progress_remaining)  # type: ignore[operator]\n@@ -201,10 +201,10 @@ class PPO(OnPolicyAlgorithm):\n \n         continue_training = True\n         # train for n_epochs epochs\n-        for epoch in range(self.n_epochs):\n+        for epoch in range(int(self.n_epochs)):\n             approx_kl_divs = []\n             # Do a complete pass on the rollout buffer\n-            for rollout_data in self.rollout_buffer.get(self.batch_size):\n+            for rollout_data in self.rollout_buffer.get(int(self.batch_size)):\n                 actions = rollout_data.actions\n                 if isinstance(self.action_space, spaces.Discrete):\n                     # Convert discrete action from float to long\n"
+}

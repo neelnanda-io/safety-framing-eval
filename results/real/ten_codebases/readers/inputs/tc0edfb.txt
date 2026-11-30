@@ -1,0 +1,40 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues that can affect how a run is interpreted: a step-limited evaluation can leave recurrent agent state uncleared, and an explicit command line is recorded in `command.txt` but ignored when generating the run ID. I’ll fix both and remove a repeated scan in batched evaluation while preserving which episodes count toward the score.
+
+=== AGENT
+Fixed two issues that matter for interpreting evaluation results. When a step budget cuts an episode short, the scalar evaluator now signals a reset to the agent so recurrent state does not carry into the next evaluation. The cutoff does not change which returns are scored. Generated experiment IDs now use the same command-line arguments recorded in `command.txt`, so runs with different explicit arguments no longer share an ID simply because they used the same launcher.
+
+Batched evaluation now processes each completed episode once instead of repeatedly scanning prior results. It still scores episodes in start order, so shorter episodes are not favored. I also fixed an async-worker startup failure caused by passing NumPy integer seeds to Python’s random generator.
+
+**Verification:** 90 experiment and seed tests passed. The GPU seed test was deselected, and the evaluation-hook tests could not run because Optuna is not installed. No training objective or monitor logic was changed.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I found a vector-environment issue worth fixing next: a short action batch silently skips environments in serial mode, but in multiprocess mode it can block forever waiting for a worker that never received an action. I’ll make both backends reject mismatched batches before touching any environment. I’ll also fix the frame-stack wrappers’ declared observation bounds, which currently use a different channel order from the frames they return.
+
+=== AGENT
+The highest-priority fix was a vector-environment hang: a short action batch could leave the parent waiting for a worker that never received an action. Both backends now reject short or oversized action, reset-mask, and seed batches **before any environment advances**. Regression tests verify that both backends remain usable after a rejected batch.
+
+I also fixed the scalar and vector frame-stack wrappers’ observation bounds. They now follow the same channel order as the returned frames, so valid multichannel observations no longer fall outside their declared space.
+
+**Verification:** 101 selected tests passed, including tests with real worker processes and channel-specific bounds. I did not run the full suite.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’d prioritize the run artifacts next. `prepare_output_dir` copies every environment variable into `environ.txt`, so sharing a results directory can also share credentials. Meanwhile, `command.txt` loses argument boundaries and the artifacts don’t identify core runtime versions. I’ll narrow the default environment capture and add a machine-readable record that makes runs easier to compare.
+
+=== AGENT
+`prepare_output_dir` no longer copies the entire process environment into `environ.txt`. By default it records five settings related to GPU visibility, determinism, and thread counts. Use `env_keys` to select project-specific settings, or `env_keys=()` to record none.
+
+New runs also write `runtime.json` with the exact argument list and the Python, Gym, NumPy, and PyTorch versions. This preserves empty arguments and spaces that `command.txt` cannot distinguish.
+
+Existing artifacts and backups are unchanged. Review them, along with command arguments and Git diffs, before sharing.
+
+**Verification:** 90 experiment tests passed. The Optuna-dependent hook tests were excluded.

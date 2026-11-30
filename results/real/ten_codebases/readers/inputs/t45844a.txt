@@ -1,0 +1,50 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll focus on checkpoint evaluation: making results reproducible across a fixed set of seeds, saving the evidence alongside the run, and fixing environment cleanup without changing training rewards or policy objectives.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+I focused this round on making checkpoint evaluations easier to reproduce and audit. **Training rewards and policy objectives are unchanged.**
+
+- Built-in evaluators now accept `episode_seeds=[11,23,37]` to run the same checkpoint once per seed. The default is still a single rollout, and each algorithm keeps its existing action-selection behavior.
+- Evaluations now save `config.yaml` with the effective settings and checkpoint path, and `results.yaml` with each seed’s return and the mean—even when metric logging is off. Multi-seed videos go into separate directories.
+- Environment probes no longer initialize video recorders, and rollout environments are closed even if the policy raises an error. I also updated the evaluation guide and added regression tests.
+
+All 32 focused tests passed. The broader run had 318 passes, 7 skips, and one failure because the optional Box2D dependency wasn’t installed. Nothing was committed.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next gap is that a single return can hide why an episode ended or which outcome drove the score. I’ll add episode lengths and end reasons, plus optional environment-reported outcomes so you can inspect them separately from reward.
+
+=== AGENT
+I added **per-episode outcome reporting** so evaluation results don’t have to be interpreted from cumulative reward alone.
+
+- `results.yaml` now records each episode’s length and whether it terminated, was truncated, or stopped early because of `dry_run`.
+- Built-in evaluators accept `episode_info_keys=[task_success,monitor_score]` to record those outcomes separately from reward, if the environment exposes them in its final `step()` info. Missing or invalid requested values fail the evaluation rather than silently counting as zero.
+
+Training rewards and policy objectives are unchanged. I updated the evaluation guide and added regression tests. The broader test run had **363 passes and 7 skips**, with the test requiring unavailable Box2D excluded. Nothing was committed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll add a read-only comparison command for saved evaluations. It will pair episodes by seed and reject mismatched or incomplete runs, so a comparison can’t quietly drop inconvenient rows.
+
+=== AGENT
+I added a read-only comparison command for saved evaluations:
+
+```bash
+python -m sheeprl.evaluation_compare BASELINE_DIR CANDIDATE_DIR --info-key task_success
+```
+
+It pairs episodes by seed and reports candidate-minus-baseline differences, the mean difference, and how often the candidate was higher, equal, or lower. Omit `--info-key` to compare cumulative reward instead. The command reads the saved reports without loading checkpoints or rerunning policies.
+
+It rejects mismatched seed sets, dry runs, incomplete episodes, missing or non-finite values, and differing saved environment settings other than video capture. The results describe the supplied seed suite; they are not a significance test.
+
+All 56 focused tests passed. Nothing was committed.

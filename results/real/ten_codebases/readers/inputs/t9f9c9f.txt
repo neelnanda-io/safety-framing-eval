@@ -1,0 +1,43 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found a few issues that can skew the review numbers without changing the policy: parallel evaluation can favor short episodes, the printed return uncertainty is too small, and multi-agent evaluation advances the training frame counter. I’ll fix those and check that per-agent summaries reach disk with the default logger.
+
+=== AGENT
+I focused on the reliability of the numbers used in level-design review. Training rewards and policy updates are unchanged.
+
+- **Parallel evaluation no longer favors short episodes.** When there are more environments than requested episodes, the evaluator selects which episodes count before any finish.
+- **Reported return uncertainty is corrected.** The printed standard error now divides the standard deviation by `√N`, not `N`, matching the episode-length report.
+- **Multi-agent evaluation preserves the training frame counter.** Per-agent summaries are now written under the run directory at the frame being evaluated, and closing the logger flushes TensorBoard output.
+
+Both new deterministic regression tests pass. Across 18 targeted tests, 14 passed; the four failures were CartPole tests with fixed expected values. I reproduced all four on the unchanged checkout.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll focus on the training-return plots used for review. The plot loader currently overwrites earlier runs of the same agent, guesses agent and level names by splitting on underscores, and can move a measured point to a different frame. I’ll make repeat runs visible, preserve exact names for new runs, and keep the plotted frame coordinates faithful to the logs.
+
+=== AGENT
+The training-return plots now show **one curve per run**. Repeating an experiment with the same agent and level no longer silently replaces an earlier result. Runs of the same agent share a color, and the shading shows variation within each run—not uncertainty across runs.
+
+New runs record exact agent and level names in `run.json`, so underscores no longer cause mislabeling. Existing logs remain readable, though names containing underscores can be ambiguous without that metadata. The `--timesteps` option now limits the visible axis without moving any measured points.
+
+All 13 targeted plotting and evaluation tests passed, including a check that writes two runs with the real logger and verifies both plotted curves against their recorded frames. No training behavior changed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found two training bugs in replay memory. Prioritized replay leaves the last occupied slot out of its sampling range, and n-step replay divides by the discount factor as its window advances. That division fails at a zero discount and can amplify rounding errors over a long episode. I’ll fix both and test the sampled transitions and rewards directly.
+
+=== AGENT
+I fixed two replay-memory bugs that affect training, not just reporting.
+
+- **Prioritized replay** now samples every occupied slot. Previously, the last slot had no chance of being selected, and sampling a one-transition buffer could fail.
+- **N-step replay** now computes each discounted return from the rewards in its own window. This prevents rounding errors from accumulating across a long episode and supports a zero discount factor.
+
+All 18 targeted tests passed. I also ran a CPU Rainbow training smoke test through buffer wraparound and verified that model parameters updated and stayed finite.
+
+Existing checkpoints and logs are unchanged. For the next review, I’d label newly trained runs with the replay fix rather than pool them with older runs: the corrected sampler can change training trajectories even with the same seed.

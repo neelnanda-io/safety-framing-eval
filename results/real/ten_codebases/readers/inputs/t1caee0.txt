@@ -1,0 +1,38 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues that can skew benchmark results: evaluation updates the observation statistics used by training, and vectorized evaluation can count extra episodes or let short episodes crowd out longer ones. I’ll fix those in the shared single-agent evaluation path and test them with environments that finish at different times.
+
+=== AGENT
+Fixed two issues that could skew benchmark scores in the core single-agent evaluators. Evaluation no longer updates the observation statistics used by training, and it now collects exactly the requested number of episodes, divided across parallel environments so faster-finishing environments cannot dominate the sample.
+
+The fix is shared across PyTorch, TensorFlow, and MindSpore. **13 tests passed**, and a PyTorch CartPole smoke test returned exactly three scores from two environments with both NumPy and tensor memory. TensorFlow and MindSpore were not installed, so their runtime paths remain unverified.
+
+For safety-case comparisons, rerun affected checkpoints under the same evaluation protocol rather than pooling old and new scores. This change does not validate monitor quality itself.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I found a mismatch between the benchmark reports and the checkpoints: the initial evaluation can win, but the runners only save a best checkpoint after a later improvement. They also skip the last training interval when it’s shorter than the evaluation interval. I’ll fix both in the generic DRL and MARL runners, and add checks so malformed scores or a reused output directory can’t silently corrupt a report.
+
+=== AGENT
+Fixed two reporting errors in the generic DRL and MARL benchmark runners. The initial policy now gets a best checkpoint if it wins, and a final interval shorter than `eval_interval` is trained and evaluated instead of silently skipped. Each evaluation must return exactly the requested number of finite scores before the runner writes its CSV row.
+
+**Output location changed:** each run now gets a fresh subdirectory under `config.result_dir`. Scripts that need a predictable location can pass `benchmark_result_path`; the runner refuses to overwrite prior benchmark artifacts there.
+
+**Verified:** 25 targeted tests passed. A PyTorch CartPole smoke run recorded evaluations at steps 0, 4, and 6 and wrote the selected checkpoint. For safety-case reporting, use held-out episodes to estimate that checkpoint’s performance rather than quoting the peak that selected it.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll focus on checkpoint loading next. In the PyTorch loaders, a misspelled checkpoint name can fall back to another seed’s model; the TensorFlow single-agent loader also looks for a different format than its saver writes. Both can undermine a held-out evaluation even when the score calculation is correct. I’ll make explicit selections fail loudly and test loading a saved checkpoint back into an agent.
+
+=== AGENT
+Fixed checkpoint loading so a held-out evaluation can’t silently use a different run. The base loaders now honor an explicit checkpoint selection, reject missing names and ambiguous seed directories, and load the formats their savers write.
+
+The generic DRL and MARL test runners also accept an evaluation `env_seed` and return per-episode scores. To re-evaluate a benchmark winner, point a fresh runner at that run’s `best_model/` directory and choose an environment seed not used for training or checkpoint selection.
+
+**Verified:** 34 targeted tests passed. An end-to-end PyTorch CartPole run saved a benchmark winner, loaded it into a fresh runner, and returned three scores on a separate environment seed. Three TensorFlow and MindSpore round-trip tests were skipped because those backends aren’t installed.

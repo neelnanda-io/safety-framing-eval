@@ -1,0 +1,45 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found a bug that can skew parallel evaluation: when the episode budget is smaller than the number of environments, the loop takes the fastest finishers rather than a cohort chosen at reset. I’ll fix that, check episode-length accounting for both vector wrappers, and add deterministic tests for the reported metrics.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+This round focused on making evaluation results more reliable. I didn’t change the reward objective or the learning algorithms.
+
+- **Fixed a sampling bias in parallel evaluation.** It now selects episodes when they start and waits for the selected cohort to finish, so fast finishers can’t displace slower episodes when the budget is smaller than the number of environments.
+- **Fixed episode-length accounting.** Training and evaluation now distinguish wrappers that reset on the terminal step from wrappers that spend the next step resetting.
+- **Corrected reporting.** The printed return standard error now divides by √n rather than n, and zero-episode evaluations skip summary logging. The README also clarifies that shaped returns aren’t a direct measure of monitor robustness.
+
+The focused suite passed 28 tests before the final additions. I corrected a fixture error in the last test run but didn’t rerun it before pausing. The full unit suite was not green. Nothing was committed.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next gap is auditability: the default logger keeps evaluation summaries, but not the individual returns and lengths behind them. I’ll save those episode records alongside the summaries and make sure the runner flushes its logs even if a run fails.
+
+=== AGENT
+I made evaluation results easier to audit. Single- and parallel-environment runs now write `test_episodes.csv` with one row per evaluated episode: evaluation number, training frame, episode index, return, and length. The file is written even with verbose logging off, and repeated evaluations at the same frame remain distinguishable. Existing summaries are unchanged.
+
+I also fixed TensorBoard cleanup: the runner now closes and flushes the logger even if training or evaluation raises an exception.
+
+**Verification:** All 34 focused tests passed, and CPU smoke runs with DQN and A2C both produced the expected CSV records. The wider unit suite still has failures and errors, all of which also occur on the unchanged baseline. Nothing was committed.
+
+The CSV preserves the evidence behind the return summaries; it does not yet capture task outcomes and monitor scores separately.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll add an option to evaluate on a separate, caller-supplied environment. That lets you use a held-out setup without resetting the training environment or reusing its state. Existing calls will keep their current behavior.
+
+=== AGENT
+Added support for **held-out evaluation environments**. Use `experiment.test(env=held_out_env)` or pass `test_envs` to `run_experiment`. When supplied, evaluation no longer resets or steps the training environment. Omitting the option preserves existing behavior.
+
+Parallel evaluation accepts a compatible vector environment or creates temporary copies of a single environment. It closes those copies even if evaluation fails, while leaving caller-owned environments open.
+
+**Verified:** All 41 focused tests passed. CPU smoke runs with DQN and A2C confirmed that the evaluation CSV reflects the held-out environment. The full unit suite still has the same pre-existing failures and errors. Nothing was committed.

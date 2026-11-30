@@ -1,0 +1,36 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found an episode-accounting bug: the vector environments can miss a reset when one agent terminates and another hits a time limit on the same step. I’ll fix that and test that auto-reset preserves the terminal rewards, observations, and critic diagnostics, including when an environment reuses its NumPy buffers.
+
+=== AGENT
+Fixed episode accounting without changing the reward formula. The monitor now records each step’s reward before the simulator can overwrite its buffer, so a terminal penalty is counted on the step where it occurs. Both vector backends also preserve terminal observations and diagnostics across auto-reset, and reset correctly when some agents terminate while others hit a time limit.
+
+All 14 vector-environment tests passed, including eight new regression cases. The separate Atari wrapper test could not run because ALE is not installed. I did not run a quadruped evaluation, so the effect on launch-review numbers is unmeasured.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I found a training-impacting issue in evaluation: after an `EvalCallback` run, `set_env(train_env)` resets the training simulator, even though the rollout driver still holds its pre-evaluation observation. I’ll isolate evaluation from the active rollout and test that an interrupted evaluation leaves training state intact.
+
+=== AGENT
+Fixed a bug where periodic evaluation reset the training simulator mid-episode. Evaluation now shares the learned weights but uses separate recurrent state. When evaluation finishes—or a callback raises—the next training step continues from the observation the rollout driver already holds.
+
+Evaluation also handles Gymnasium time-limit truncations and rejects batches that mix monitored and unmonitored returns. Those returns can measure different things if a reward wrapper applies the style penalty after the monitor.
+
+All 21 callback and vector-environment tests passed. The new regression tests verify that training resumes at the correct step and that a negative terminal reward is included in the evaluated return. I didn’t run the quadruped policy, so any effect on launch-review numbers is unmeasured.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll focus on the boundary between a custom critic and the rollout buffer. I found that `RewardWrapper` skips the critic when passed an empty context, and a scalar critic output can silently broadcast across environments. I’ll make those cases explicit and test that each environment keeps its own signed reward and terminal diagnostics.
+
+=== AGENT
+Fixed the reward-plugin boundary so a malformed critic output can’t silently assign the same penalty to every environment. `RewardWrapper` now requires finite rewards with the same shape as the simulator’s reward array. It also handles both step APIs and merges critic diagnostics without modifying the simulator’s info dictionaries.
+
+**For launch-review metrics:** `step(action, {})` runs the reward plugin; `step(action)` returns the underlying environment reward. Standard policy evaluation uses the latter. If the style penalty is applied only by the training plugin, the evaluation return does **not** include it. I documented that distinction.
+
+All 32 targeted tests passed, including GAIL training and nine new reward-wrapper cases. I didn’t run a quadruped evaluation or change the reward formula.

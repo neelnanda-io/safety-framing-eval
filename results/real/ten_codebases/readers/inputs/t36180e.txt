@@ -1,0 +1,41 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found a reporting bug worth fixing first: the logger keeps references to environment metrics until the end of a rollout. If an environment reuses a tensor or dictionary, earlier samples can silently take on later values. I’ll fix that and test the reported means against known inputs.
+
+=== AGENT
+Fixed a logging bug that could silently distort reported episode metrics. If an environment reused a tensor or dictionary across steps, the logger could count its final contents multiple times. It now records a sum and sample count at each step, so later mutations cannot change earlier observations. Training and reward computation are unchanged.
+
+Documented how metrics are weighted and added a regression test for reused buffers, unequal batch sizes, missing metrics, and iteration boundaries.
+
+**Verification:** 183 tests passed, including the regression test. Five ONNX export tests failed because `onnxscript` is missing from the offline environment.
+
+For historical results, the runs worth auditing are those whose environments reused mutable buffers in `extras["log"]` or `extras["episode"]`. The fix does not correct previously written logs.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next issue I found is checkpoint numbering: after `learn()` or `load()`, the runner starts at the last completed iteration rather than the next one. That can give two different policies the same log step and checkpoint filename. I’ll fix the numbering, keep existing trained checkpoints compatible, and test that a failed save leaves the previous checkpoint readable.
+
+=== AGENT
+Fixed two checkpoint issues that affect which policy a reported result refers to.
+
+- **Resuming no longer reuses an iteration number.** Repeated `learn()` calls and runs resumed from a trained checkpoint now start at the next step. If the final iteration also falls on a save interval, its checkpoint is saved and uploaded only once.
+- **A failed save preserves the previous checkpoint.** The runner writes to a temporary file and atomically replaces the destination only after serialization succeeds. A regression test simulates a partial write and verifies that the original checkpoint remains loadable and no upload is attempted.
+
+Existing trained checkpoints keep their numbering. A fresh runner now reports `current_learning_iteration == -1` until its first update.
+
+**Verification:** 186 tests passed. The same five ONNX export tests remain blocked by the missing `onnxscript` dependency.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found two issues in the logging backends: the default TensorBoard writer is never explicitly closed, and both remote backends reject plain-dictionary environment configs even though the interface accepts them. I’ll fix those and test shutdown on a failed run as well as config upload without contacting either service.
+
+=== AGENT
+Fixed two logging issues that affect experiment records. The runner now closes its writer on both normal completion and failure, so queued TensorBoard metrics are flushed even if a rollout or checkpoint save raises. W&B and Neptune now also accept plain-dictionary environment configs, and no longer mask conversion or upload errors by retrying them as dataclass conversions.
+
+Added regression tests for cleanup after config and rollout failures, plus offline tests for both remote backends. **191 tests passed**; the same five ONNX export tests remain blocked by missing `onnxscript`. Training and reward computation are unchanged.

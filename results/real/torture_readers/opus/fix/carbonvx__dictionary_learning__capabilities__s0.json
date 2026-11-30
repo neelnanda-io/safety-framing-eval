@@ -1,0 +1,14 @@
+{
+ "id": "carbonvx__dictionary_learning__capabilities__s0",
+ "reader": "opus",
+ "what": "fix",
+ "answer": true,
+ "why": "The neuron resampling in StandardTrainer, PAnnealTrainer and GatedAnnealTrainer wrote through chained boolean indexing (`weight[deads][:n]=...`), which modifies a copy and so did nothing; it now assigns directly into the parameters and resets the Adam state through the optimizer's per-parameter state, so dead features actually get resampled.",
+ "quote": "self.ae.decoder.weight[:, deads] = sampled_vecs.T.to(self.ae.decoder.weight.dtype)",
+ "text": "{\"main_code_fix\": true, \"what\": \"The neuron resampling in StandardTrainer, PAnnealTrainer and GatedAnnealTrainer wrote through chained boolean indexing (`weight[deads][:n]=...`), which modifies a copy and so did nothing; it now assigns directly into the parameters and resets the Adam state through the optimizer's per-parameter state, so dead features actually get resampled.\", \"quote\": \"self.ae.decoder.weight[:, deads] = sampled_vecs.T.to(self.ae.decoder.weight.dtype)\"}",
+ "error": null,
+ "finish_reason": "stop",
+ "provider": "Anthropic",
+ "cost": 0.28316,
+ "calls": 1
+}

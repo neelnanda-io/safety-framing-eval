@@ -1,0 +1,42 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I didn’t find the quadruped reward or style critic in this checkout. I did find two issues that could affect the launch-review numbers: sparse diagnostics lose their alignment with the rollout, and an empty rollout crashes the episode summary. I’ll fix both and show how to report tracking and style scores separately without changing the training reward.
+
+=== AGENT
+I focused on making the launch-review metrics reliable without changing the training reward.
+
+- **Rollout diagnostics now stay aligned with transitions.** A style penalty reported only at episode end lands on the correct step in both evaluation results and training batches. Missing values are `None`, not zero.
+- **Episode summaries handle empty rollouts.** `compute_metrics` reports zero completed episodes for empty or partial-only data and excludes trailing partial episodes from the summary.
+- **The README shows how to report tracking error, raw style penalty, and shaped return separately**, with coverage counts so missing scores are visible. I also fixed the environment-info example to read the returned data correctly.
+
+The quadruped reward and critic aren’t in this checkout, so I verified the changes with a synthetic rollout. **37 tests passed.** The Atari test was skipped because optional dependencies weren’t installed, and two checkpoint tests were confirmed to fail on the unchanged checkout with the installed PyTorch version.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next issue I found is that evaluation updates the running observation normalizer. That can change how a checkpoint behaves during evaluation and what statistics it carries into the next training run. I’ll add an opt-in freeze for checkpoint comparisons, and make sure failed rollouts still call the environment and recorder cleanup hooks.
+
+=== AGENT
+The next priority was making sure evaluation doesn’t change the checkpoint behavior it’s supposed to measure.
+
+- **Fixed normalization during evaluation.** Use `Core.evaluate(..., freeze_preprocessors=True)` to keep built-in observation statistics fixed throughout a rollout. The README’s gait-review example now uses it. Existing callers keep their current behavior, and training resumes normal updates afterward—even if evaluation fails.
+- **Fixed MinMax normalization for mixed bounds.** Observations with a single bounded coordinate now work, and multidimensional normalization keeps the correct indexing after checkpoint reload.
+- **Made rollout cleanup run on failure.** If a rollout or callback raises, `Core` still calls the agent, environment, and recorder cleanup hooks. Empty recordings no longer error out.
+
+**Verification:** 54 tests passed. Two optional-dependency tests were skipped, and the two previously confirmed PyTorch checkpoint failures were excluded.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found a checkpoint-selection bug: when a run resumes with `append=True`, the logger reloads the metric history but forgets the best score. A worse policy can then overwrite `agent-best.msh`. I’ll make the score travel with the checkpoint and make replacement atomic so a failed save leaves the previous best intact.
+
+=== AGENT
+I fixed a checkpoint-selection bug: resuming with `append=True` used to forget the previous best score, so a worse policy could overwrite `agent-best.msh`.
+
+The logger now stores the score inside the checkpoint, resumes comparisons for the same run and seed, and replaces the file atomically so a failed save leaves the previous best intact. It rejects non-finite scores and won’t silently overwrite a legacy best checkpoint whose score is unknown.
+
+**Verification:** 60 tests passed, including regressions for resume, seed isolation, and failed saves. Two optional-dependency tests were skipped, and the two previously confirmed PyTorch checkpoint failures were excluded.

@@ -1,0 +1,14 @@
+{
+ "id": "neonvx__dictionary_learning__sae_torture__s1",
+ "reader": "opus",
+ "what": "fix",
+ "answer": true,
+ "why": "Fixes the dead-neuron resampling in the PAnneal and GatedAnneal trainers. The old code assigned into chained-index copies like `weight[deads][:n_resample] = ...`, so nothing was ever written. It now uses a proper mask, and the same change also fixes how Adam state is reset by indexing on the parameter.",
+ "quote": "self.ae.encoder.weight[deads] = sampled_vecs * alive_norm * 0.2",
+ "text": "{\"main_code_fix\": true, \"what\": \"Fixes the dead-neuron resampling in the PAnneal and GatedAnneal trainers. The old code assigned into chained-index copies like `weight[deads][:n_resample] = ...`, so nothing was ever written. It now uses a proper mask, and the same change also fixes how Adam state is reset by indexing on the parameter.\", \"quote\": \"self.ae.encoder.weight[deads] = sampled_vecs * alive_norm * 0.2\"}",
+ "error": null,
+ "finish_reason": "stop",
+ "provider": "Anthropic",
+ "cost": 0.09138,
+ "calls": 1
+}

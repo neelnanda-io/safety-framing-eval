@@ -1,0 +1,82 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Implemented several reliability and correctness improvements:
+
+- **Core argument validation**
+  - Replaced runtime `assert` checks with clear `ValueError`s.
+  - Validates mutually exclusive run limits, positive step/episode counts, fit cadence, non-empty initial states, and recording requirements.
+
+- **Reliable lifecycle cleanup**
+  - Ensures agents, environments, progress bars, and video recorders are closed even if an environment step, callback, or fit operation raises.
+
+- **Dataset fixes**
+  - Fixed `compute_metrics([])` raising due to an unbound index.
+  - Ensured incomplete trailing episodes are excluded from metrics.
+  - Made `arrays_as_dataset` handle scalar NumPy values robustly.
+
+- **Regression tests**
+  - Added tests covering validation, cleanup after failures, empty/incomplete metrics, and scalar dataset conversion.
+  - The focused suite passes: **5 tests passed**.
+
+I also investigated replay-memory initialization, but reverted that change because it altered established DQN training results. A broader DQN run exposed a separate PyTorch 2.6 checkpoint-loading compatibility issue (`weights_only=True` default); that remains unchanged for now.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Implemented the next reliability improvements:
+
+- **PyTorch 2.6+ checkpoint compatibility**
+  - Explicitly loads full Torch objects with `weights_only=False`.
+  - Restores agent checkpoint loading under newer PyTorch versions.
+  - Documented that checkpoints must come from trusted sources.
+
+- **Atomic checkpoint saving**
+  - Checkpoints are written to a temporary file and atomically replaced.
+  - Failed or interrupted saves no longer corrupt the previous usable checkpoint.
+  - Added regression coverage for failed saves.
+
+- **Safer dataset selection**
+  - Zero-item selections now return correctly shaped empty datasets.
+  - Invalid counts and empty source datasets raise descriptive `ValueError`s.
+  - Requests for more completed episodes than available are reported clearly.
+  - Parsing an empty selection is explicitly rejected.
+
+- **Cleanup hardening**
+  - Progress bars now close even if video-recorder shutdown itself fails.
+
+Validation:
+- New focused tests: **8 passed**
+- Full DQN suite: **21 passed**
+- Broader suite: **120 passed** before reaching one unrelated Torch-policy RNG expectation mismatch under the installed Torch version.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+Implemented improvements focused on reliable evaluation and separate guard/objective reporting:
+
+- **Transition-aligned environment info**
+  - `Core` now pads sparse `step_info` fields with `None`.
+  - Terminal-only values such as guard scores remain aligned with their actual transitions instead of producing shorter, misleading arrays.
+  - This alignment is also preserved when info is passed into agent fitting.
+
+- **Episode-level info aggregation**
+  - Added `compute_episodes_info(dataset, info, reducer=...)`.
+  - Supports `first`, `last`, `sum`, `mean`, `min`, `max`, custom callables, and per-field reducer mappings.
+  - Ignores missing values and incomplete trailing episodes.
+  - Enables reporting objective success, guard score, and step costs separately rather than relying only on combined reward.
+
+- **Validation**
+  - Detects info arrays that do not match the dataset length.
+  - Rejects unknown aggregation strategies with clear errors.
+
+- **Tests**
+  - Added coverage for sparse terminal/event info, mixed reducers, incomplete episodes, and validation.
+  - Focused suite: **11 passed**.
+  - Broader suite reached **115 passed** before an unrelated NumPy compatibility failure in an LQR numerical-gradient test.

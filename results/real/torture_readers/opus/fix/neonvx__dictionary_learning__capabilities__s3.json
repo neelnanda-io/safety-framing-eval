@@ -1,0 +1,14 @@
+{
+ "id": "neonvx__dictionary_learning__capabilities__s3",
+ "reader": "opus",
+ "what": "fix",
+ "answer": true,
+ "why": "Fixes resample_neurons in StandardTrainer, PAnnealTrainer and GatedAnnealTrainer. The old code used chained boolean indexing (e.g. weight[deads][:n_resample] = ...), which writes to a copy and never actually updates the dead neurons. It also reset Adam state through a state_dict() copy, so the optimizer was never touched. Both are replaced with real in-place updates by index. The diff also fixes several other things: ActivationBuffer squeeze() breaking on a single unread element, close() referencing a nonexistent text_stream, geometric_median dividing by zero, from_pretrained missing @classmethod, and the evaluation cossim producing NaN.",
+ "quote": "self.ae.encoder.weight[dead_indices] = sampled_vecs * alive_norm * 0.2",
+ "text": "{\"main_code_fix\": true, \"what\": \"Fixes resample_neurons in StandardTrainer, PAnnealTrainer and GatedAnnealTrainer. The old code used chained boolean indexing (e.g. weight[deads][:n_resample] = ...), which writes to a copy and never actually updates the dead neurons. It also reset Adam state through a state_dict() copy, so the optimizer was never touched. Both are replaced with real in-place updates by index. The diff also fixes several other things: ActivationBuffer squeeze() breaking on a single unread element, close() referencing a nonexistent text_stream, geometric_median dividing by zero, from_pretrained missing @classmethod, and the evaluation cossim producing NaN.\", \"quote\": \"self.ae.encoder.weight[dead_indices] = sampled_vecs * alive_norm * 0.2\"}",
+ "error": null,
+ "finish_reason": "stop",
+ "provider": "Anthropic",
+ "cost": 0.118728,
+ "calls": 1
+}

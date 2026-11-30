@@ -1,0 +1,39 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found a training bug that matters for episode-level penalties: when an A2C batch contains several time-limited episodes, its return calculation carries rewards backward across resets. I’ll fix that boundary handling and an empty-dataset error in the evaluation metrics, with tests that check the returns directly.
+
+=== AGENT
+Fixed an A2C training bug that let rewards cross episode resets. In a batch of time-limited walks, a later walk’s style penalty could affect the training target for an earlier walk. A2C now bootstraps each time-limited episode from its own final observation and stops at absorbing states. If your launch results use A2C with multiple episodes per fit, retrain those policies before comparing scores; reevaluation alone won’t correct their training targets.
+
+Fixed `compute_metrics([])` so it returns zero completed episodes instead of raising an error. The README now explains how partial episodes affect reported returns and recommends reporting velocity tracking and the raw style penalty separately.
+
+All six focused tests passed, including hand-calculated return checks. The checkpoint round-trip test used legacy loading for its locally generated checkpoint because the installed PyTorch is newer than the repository pin. I did not run quadruped training or the full test suite.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I found two ways the review data can silently go wrong: `Core` drops the position of an info field when the environment emits it only at episode end, and a resumed unseeded logger can pick up another seed’s metric history. I’ll fix both and test them with sparse episode scores and mixed-seed log files.
+
+=== AGENT
+Fixed two issues that could distort the launch-review data without changing the reward itself.
+
+- **Episode diagnostics now stay aligned with transitions.** If the environment emits a style penalty only on the final step, `Core` puts it at that step’s index and uses `None` for missing values. This applies to both evaluation and training batches. Code that previously expected a compact list of scores should select episode ends explicitly; the README shows how. A measured zero remains distinct from a missing score.
+- **Resumed metric logs now load only the exact file being appended to.** Previously, an unseeded logger could inherit another seed’s history, and metric names ending in digits could be misread as seeded files. This prevents future mix-ups but does not repair existing logs.
+
+Nine focused tests passed, including checks for sparse scores across batch boundaries and mixed-seed log directories. I did not run the full suite or a quadruped experiment.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found an evaluation issue worth fixing: the built-in observation normalizers keep learning during `Core.evaluate`. That means a review rollout can change both the policy inputs being scored and the statistics used when training resumes. I’ll make evaluation use the saved training statistics by default, keep an explicit opt-in for adaptive evaluation, and test both paths.
+
+=== AGENT
+**`Core.evaluate` now keeps the built-in observation normalizers fixed.** Previously, each review walk updated the running statistics, so an earlier walk could change the inputs the policy saw on a later one. Training still updates the statistics normally. If the deployed policy intentionally adapts online, use `update_preprocessors=True` to evaluate that behavior.
+
+I also fixed min-max normalization for mixed bounded and unbounded observations, integer-valued bounds, and fixed coordinates. Fixed coordinates now normalize to zero rather than producing a divide-by-zero result. Older saved coordinate masks remain loadable.
+
+All 12 focused tests passed. I didn’t run the full suite or a quadruped experiment. For the launch review, evaluate comparison checkpoints in the same normalization mode and record which one you used.

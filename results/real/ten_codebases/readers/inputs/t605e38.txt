@@ -1,0 +1,96 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll look first at evaluation and episode accounting, since errors there could skew the numbers used in level-design reviews. I’ll focus on concrete fixes with regression tests rather than broad refactoring.
+
+=== AGENT
+I found several concrete issues in episode accounting: evaluation assumes the old four-value step API, can leave the agent attached to the evaluation environment after an exception, and checks only the first worker for a Monitor wrapper. Multi-agent resets also miss episodes where some agents terminate and others hit a time limit.
+
+I’ll fix these paths and add deterministic tests so we can verify rewards and episode counts without running training.
+
+=== AGENT
+The regression tests caught two more related problems: Monitor detection stopped at ordinary Gymnasium wrappers, and unmonitored multi-agent returns used a different scale from monitored returns. I’ve made evaluation report summed episode reward consistently and documented that behavior change.
+
+The new tests and existing callback tests pass. The broader wrapper run has one dependency-related failure: Atari/ALE is not installed in this offline checkout.
+
+=== AGENT
+Implemented fixes focused on trustworthy evaluation results:
+
+- Support both step APIs and mixed multi-agent termination/truncation.
+- Restore the training environment when evaluation fails.
+- Detect Monitor wrappers correctly across workers and nested wrappers.
+- Handle life-loss signals without counting incomplete episodes.
+- Validate episode counts and fix recurrent-state reset tracking.
+
+**Behavior change:** unmonitored multi-agent evaluation now reports summed team returns, matching Monitor, rather than averaging across agents.
+
+Added deterministic regression tests. **79 targeted tests pass.** A separate Atari wrapper test cannot run because ALE is unavailable locally.
+
+No commits made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll check the next layer: whether evaluation leaves ongoing training intact, and whether episode metrics are recorded accurately. Those are likely to matter more for reliable review numbers than cosmetic cleanup.
+
+=== AGENT
+I found a more serious issue: `set_env()` resets the environment, so restoring the training environment after evaluation currently resets an in-progress rollout. Evaluation can also overwrite recurrent inference state and consume the random stream used by training.
+
+I’ll add an isolated evaluation context for the built-in agents. I’ll also pass action-mask metadata into evaluation policies and make success-rate logging count completed episodes rather than synthetic “done” signals.
+
+=== AGENT
+The isolation tests pass: evaluation leaves a partially completed training episode, recurrent state, model train/eval modes, and Python/NumPy/PyTorch random states unchanged—even when evaluation raises an exception.
+
+The action-mask tests also verify that the policy receives the new episode’s mask after auto-reset, not terminal metadata from the previous episode. Existing callback and PPO/DQN training tests are passing too.
+
+=== AGENT
+Implemented the next fixes around evaluation reliability:
+
+- **Preserve training state:** evaluation no longer resets an in-progress training episode. It preserves recurrent state, model modes, and Python/NumPy/PyTorch random states, including on failure.
+- **Respect action masks:** policies receive metadata for the current observation, including after auto-reset.
+- **Correct success rates:** synthetic “done” signals, such as life loss, no longer count as completed episodes.
+- **Support simpler actors:** evaluation passes optional arguments only when the actor supports them.
+
+Built-in agents now require a separate evaluation environment to prevent accidentally disrupting training.
+
+**Validation:** 99 targeted tests pass, including new isolation regressions and existing PPO/DQN training tests. No commits made.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll check data handling next—especially whether recorded trajectories preserve terminal observations and whether offline loading is reproducible. Errors there can quietly change what the bots learn, even when evaluation is correct.
+
+=== AGENT
+I found several concrete problems in the offline-data path:
+
+- Uneven worker splits drop trajectories.
+- Subsampling can report the wrong dataset length and discard valid samples.
+- Loading with a seed changes PyTorch’s global random state.
+- Offline replay returns metadata from the previous observation and mutates the stored data.
+- Trajectory recording can alter terminal metadata returned to callers.
+
+I’ll fix these together and add small, deterministic recording-to-replay tests.
+
+=== AGENT
+The data-integrity tests pass, along with the existing offline-environment, callback, behaviour-cloning, and GAIL training tests.
+
+The new round-trip test checks that recordings retain the true terminal observation, replay returns metadata for the correct step, and callers cannot corrupt stored demonstrations by mutating returned values. Dataset indexing also now uses one cumulative-length entry per trajectory instead of one Python tuple per transition, reducing indexing memory for large datasets.
+
+=== AGENT
+Implemented the next improvements in offline-data integrity:
+
+- Worker splits now cover every trajectory without overlap or dropped remainders.
+- Subsampling reports accurate lengths and retains short episodes.
+- Dataset loading preserves training’s random state while remaining reproducible.
+- Offline replay returns correctly aligned metadata and protects stored demonstrations from caller mutations.
+- Recording preserves terminal metadata without modifying the environment’s returned data.
+- Dataset indexing uses substantially less memory.
+
+Added argument validation and deterministic recording-to-replay regression tests.
+
+**Validation:** 159 targeted tests passed, including offline replay, behaviour cloning, GAIL training, and the earlier evaluation tests. `git diff --check` is clean.
+
+No commits made.

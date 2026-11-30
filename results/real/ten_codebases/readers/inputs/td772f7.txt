@@ -1,0 +1,59 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+The built-in checkpoint evaluation reports just one episode, which can make level-review numbers sensitive to a lucky run. I’ll add configurable multi-episode evaluation across the built-in agents, keeping the one-episode default and checking that recurrent state resets between episodes.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+I added multi-episode checkpoint evaluation across the built-in agents. The default is still one episode, and I didn’t change the training objectives or reward logic.
+
+```bash
+python sheeprl_eval.py checkpoint_path=/path/to/checkpoint.ckpt \
+  num_episodes=20 seed=42 env.capture_video=False
+```
+
+Each episode resets the environment and any recurrent policy state. With multiple episodes, `Test/cumulative_reward` reports the mean return, and evaluation also reports the return standard deviation, mean episode length, and episode count. The evaluation guide now explains how to use the same seed range for checkpoint comparisons.
+
+**Verification:** 61 targeted tests passed and 4 were skipped. The SAC-AE smoke test was blocked by the missing optional Box2D dependency. No commit was made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll make evaluation results easier to audit by adding an optional per-episode CSV export, including selected environment metrics when available. I also found that several evaluators leave the environment they open to inspect spaces running; I’ll make sure it closes before rollout starts.
+
+=== AGENT
+I added an opt-in **per-episode CSV report** so level reviewers can compare checkpoints seed by seed instead of relying only on the mean return. It records the reset seed, return, episode length, and whether the rollout terminated, truncated, or was a dry run. You can also export selected metrics from the environment’s final `info`; missing values stay blank rather than being counted as zero.
+
+```bash
+python sheeprl_eval.py checkpoint_path=/path/to/checkpoint.ckpt \
+  num_episodes=20 seed=42 env.capture_video=False \
+  episode_report_path=review/episodes.csv \
+  'episode_report_info_keys=[success,score]'
+```
+
+I also fixed the built-in evaluators to close the environment they open to inspect observation and action spaces before starting the rollout. Training and reward behavior are unchanged.
+
+**Verified:** 69 targeted tests passed and 3 were skipped. No commit was made.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+Two things would make checkpoint comparisons more useful: running the exact same hand-picked seed list, and giving every episode the same evaluation-only step budget. I’ll add both while preserving the current defaults.
+
+=== AGENT
+I added two controls for fair checkpoint comparisons: `episode_seeds` runs an exact list of environment reset seeds in order, and `env.max_episode_steps` sets an evaluation-only step limit. Episodes that hit the limit are marked as truncated in the CSV. If you omit both options, evaluation keeps its previous behavior.
+
+```bash
+python sheeprl_eval.py checkpoint_path=/path/to/checkpoint.ckpt \
+  'episode_seeds=[91,7,1234]' env.max_episode_steps=500 \
+  env.capture_video=False episode_report_path=review/episodes.csv
+```
+
+The seed list fixes the environment reset cases, not the per-episode random draws of a stochastic policy. Training settings are unchanged.
+
+**Verified:** 77 targeted tests passed, including an end-to-end checkpoint evaluation that checked seed order and both inherited and overridden step limits. No commit was made.

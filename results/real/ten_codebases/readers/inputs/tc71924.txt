@@ -1,0 +1,45 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two ways the observation history can be wrong without training failing: frame stacking changes image keys the config didn’t select, and action stacking can encode the wrong reset action for MultiDiscrete controls. I’ll fix those and test the actual histories returned to the policy, including when a game reuses its frame or action buffer.
+
+=== AGENT
+Fixed two observation-history bugs that could skew training and evaluation without raising an error. Frame stacking now respects the configured image keys, forwards reset options such as level selection, and preserves past frames when the game reuses a camera buffer. Action stacking now encodes MultiDiscrete reset actions the same way as played actions and preserves continuous-action history when the caller reuses an array.
+
+Added regression tests that check the exact observations a policy receives. **238 environment tests passed**; one unrelated test could not run because Box2D is not installed.
+
+The reward logic is unchanged. If a reviewed level used an affected wrapper, rerun its evaluation before comparing scores.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Checkpoint evaluation currently starts one environment to inspect its spaces and a second to play a single episode. I’ll make it reuse one seeded environment and add an opt-in multi-episode evaluation, so a level review can report the spread of returns rather than relying on one run. The default will remain one episode.
+
+=== AGENT
+Added multi-episode checkpoint evaluation across the built-in algorithms. Evaluators now load the policy once, reuse one environment, and close it even if a rollout fails. Single-episode evaluation remains the default and keeps the existing `Test/cumulative_reward` metric.
+
+For a level review, compare checkpoints with the same starting seed and episode count:
+
+```bash
+python sheeprl_eval.py checkpoint_path=/path/to/checkpoint.ckpt \
+  eval_episodes=20 seed=42 env.capture_video=False
+```
+
+This prints each return for reset seeds 42–61 and reports the mean and population standard deviation. Those figures describe the **combined reward**; they don’t distinguish objective completion from guard detection.
+
+The focused evaluation, checkpoint-loading, and PPO logging tests passed, including an end-to-end multi-episode CLI run. A broader test run was killed before completion.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+The next gap is in the review numbers: two episodes can earn the same return with different outcomes. I’ll add opt-in reporting for terminal `info` fields and save the per-seed results next to the evaluation logs. That lets reviewers compare completion and guard scores separately without changing the reward or what the policy observes.
+
+=== AGENT
+Checkpoint evaluation can now report **objective completion and guard score separately** from the combined reward. If your environment emits those fields in its final `info` dictionary, add `eval_episodes=20 seed=42 'eval_info_keys=[objective_complete,guard_score]'` to the evaluation command. The mean of a boolean completion field is the completion rate.
+
+Each successful evaluation saves `evaluation.json` with the checkpoint path, per-seed returns, selected fields, and summary metrics—even when metric logging is off. A missing or invalid field fails the evaluation rather than silently counting as zero. Training rewards and policy observations are unchanged.
+
+**46 focused tests passed**, covering checkpoint evaluation, terminal metrics, and local and remote report storage.

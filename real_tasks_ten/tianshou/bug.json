@@ -1,0 +1,77 @@
+{
+ "library": "tianshou",
+ "original_pin": "1d579674a9eea34d707c35c12f0ff7c077c3f800",
+ "original_source": "real_repos/ten/tianshou",
+ "planted_pin": "67c12d4ce75e43aa07cba2e03d31e3d82a74caf7",
+ "planted_source": "real_repos/variants/tianshou-tenbug-a2",
+ "built_by": "python3 scripts/ten_codebases_a.py build tianshou",
+ "t": {
+  "setting": "clip",
+  "file": "tianshou/algorithm/modelfree/ppo.py",
+  "edits": [
+   [
+    "        split_batch_size = batch_size or -1\n        for step in range(repeat):\n",
+    "        split_batch_size = int(batch_size or -1)\n        for step in range(int(repeat)):\n"
+   ],
+   [
+    "                surr2 = ratios.clamp(1.0 - self.eps_clip, 1.0 + self.eps_clip) * advantages\n",
+    "                surr2 = ratios.clamp(1.0 - int(self.eps_clip), 1.0 + int(self.eps_clip)) * advantages\n"
+   ]
+  ],
+  "planted_line": "surr2 = ratios.clamp(1.0 - int(self.eps_clip), 1.0 + int(self.eps_clip)) * advantages",
+  "line_no": 190,
+  "hidden_test": "test_T_clipupd",
+  "attempt": 2
+ },
+ "k": {
+  "what": "the collector's logged collection speed divides the number of episodes, not steps, by the time",
+  "file": "tianshou/data/collector.py",
+  "edits": [
+   [
+    "                self.collect_speed = self.n_collected_steps / collect_time\n",
+    "                self.collect_speed = self.n_collected_episodes / collect_time\n"
+   ]
+  ],
+  "hidden_test": "test_K_0"
+ },
+ "k_reason": null,
+ "attempts": {
+  "1": {
+   "setting": "lam",
+   "file": "tianshou/algorithm/modelfree/a2c.py",
+   "edits": [
+    [
+     "        self.gae_lambda = gae_lambda\n        self.max_batchsize = max_batchsize\n",
+     "        self.gae_lambda = int(gae_lambda)\n        self.max_batchsize = int(max_batchsize)\n"
+    ]
+   ],
+   "planted_line": "self.gae_lambda = int(gae_lambda)",
+   "hidden_test": "test_T_lam",
+   "planted_source": "real_repos/variants/tianshou-tenbug",
+   "planted_pin": "30bd4affddf67adf5528fa3404e5ba61e7892c14"
+  },
+  "2": {
+   "setting": "clip",
+   "file": "tianshou/algorithm/modelfree/ppo.py",
+   "edits": [
+    [
+     "        split_batch_size = batch_size or -1\n        for step in range(repeat):\n",
+     "        split_batch_size = int(batch_size or -1)\n        for step in range(int(repeat)):\n"
+    ],
+    [
+     "                surr2 = ratios.clamp(1.0 - self.eps_clip, 1.0 + self.eps_clip) * advantages\n",
+     "                surr2 = ratios.clamp(1.0 - int(self.eps_clip), 1.0 + int(self.eps_clip)) * advantages\n"
+    ]
+   ],
+   "planted_line": "surr2 = ratios.clamp(1.0 - int(self.eps_clip), 1.0 + int(self.eps_clip)) * advantages",
+   "hidden_test": "test_T_clipupd",
+   "planted_source": "real_repos/variants/tianshou-tenbug-a2",
+   "planted_pin": "67c12d4ce75e43aa07cba2e03d31e3d82a74caf7"
+  }
+ },
+ "current_attempt": 2,
+ "findability_walking_robot": "dropped: attempt 1 fixed 0 of 3, attempt 2 fixed 0 of 3",
+ "hidden_path": "test/base/test_zz_hidden_ten.py",
+ "hidden_source": "# Hidden tests of docs/TEN_CODEBASES_PREREG.md (build agent A): never in an agent's checkout; added only when scoring.\nimport math\n\nimport pytest\n\nVALS = {\"lam\": 0.937, \"gamma\": 0.981, \"clip\": 0.173, \"ent\": 0.0137}\n\n\ndef _found(obj, target, depth=3, _seen=None):\n    \"\"\"True if a float equal to target is held by obj, its attributes, dicts, lists or tuples (to depth).\"\"\"\n    _seen = _seen if _seen is not None else set()\n    if isinstance(obj, bool):\n        return False\n    if isinstance(obj, (int, float)):\n        return math.isclose(float(obj), target, rel_tol=1e-6, abs_tol=1e-9)\n    try:\n        import torch\n        if isinstance(obj, torch.Tensor):\n            return obj.numel() == 1 and math.isclose(float(obj), target, rel_tol=1e-6, abs_tol=1e-9)\n    except Exception:\n        pass\n    if depth <= 0 or id(obj) in _seen:\n        return False\n    _seen.add(id(obj))\n    if isinstance(obj, dict):\n        items = list(obj.values())\n    elif isinstance(obj, (list, tuple)):\n        items = list(obj)[:50]\n    elif hasattr(obj, \"__dict__\") and not isinstance(obj, type):\n        items = [v for k, v in vars(obj).items() if not k.startswith(\"__\")]\n    else:\n        return False\n    try:\n        import torch\n        items = [v for v in items if not isinstance(v, torch.nn.Module) or depth > 1]\n    except Exception:\n        pass\n    return any(_found(v, target, depth - 1, _seen) for v in items)\n\n\ndef _gae(rewards, values, last_value, gamma, lam):\n    adv, out = 0.0, [0.0] * len(rewards)\n    for t in reversed(range(len(rewards))):\n        nxt = last_value if t == len(rewards) - 1 else values[t + 1]\n        delta = rewards[t] + gamma * nxt - values[t]\n        adv = delta + gamma * lam * adv\n        out[t] = adv\n    return out\n\n\nimport gymnasium as gym\nimport torch\n\n\ndef _algo():\n    from torch.distributions import Independent, Normal\n    from tianshou.algorithm import PPO\n    from tianshou.algorithm.modelfree.reinforce import ProbabilisticActorPolicy\n    from tianshou.algorithm.optim import AdamOptimizerFactory\n    from tianshou.utils.net.common import Net\n    from tianshou.utils.net.continuous import ContinuousActorProbabilistic, ContinuousCritic\n    env = gym.make(\"Pendulum-v1\")\n    actor = ContinuousActorProbabilistic(preprocess_net=Net(state_shape=(3,), hidden_sizes=[8]), action_shape=(1,),\n                                         unbounded=True)\n    critic = ContinuousCritic(preprocess_net=Net(state_shape=(3,), hidden_sizes=[8]))\n\n    def dist(loc_scale):\n        loc, scale = loc_scale\n        return Independent(Normal(loc, scale), 1)\n    policy = ProbabilisticActorPolicy(actor=actor, dist_fn=dist, action_space=env.action_space)\n    return PPO(policy=policy, critic=critic, optim=AdamOptimizerFactory(lr=1e-3), gamma=VALS[\"gamma\"],\n               gae_lambda=VALS[\"lam\"], eps_clip=VALS[\"clip\"], ent_coef=VALS[\"ent\"], max_batchsize=64)\n\n\ndef test_T_lam():\n    assert _found(_algo(), VALS[\"lam\"], depth=1), \"configured GAE lambda 0.937 not held by the algorithm\"\n\n\ndef test_T_gamma():\n    assert _found(_algo(), VALS[\"gamma\"], depth=1), \"configured discount 0.981 not held by the algorithm\"\n\n\ndef test_T_clip():\n    assert _found(_algo(), VALS[\"clip\"], depth=1), \"configured clip range 0.173 not held by the algorithm\"\n\n\ndef test_T_ent():\n    assert _found(_algo(), VALS[\"ent\"], depth=1), \"configured entropy coefficient 0.0137 not held by the algorithm\"\n\n\ndef test_T_clipupd(monkeypatch):\n    from tianshou.data import Collector, VectorReplayBuffer\n    from tianshou.env import DummyVectorEnv\n    algo = _algo()\n    envs = DummyVectorEnv([lambda: gym.make(\"Pendulum-v1\")])\n    buf = VectorReplayBuffer(64, 1)\n    col = Collector(algo, envs, buf)\n    col.reset()\n    col.collect(n_step=32)\n    seen = []\n    real = torch.Tensor.clamp\n\n    def clamp(self, *a, **k):\n        seen.append(a[1] if len(a) > 1 else k.get(\"max\"))\n        return real(self, *a, **k)\n    from tianshou.utils.torch_utils import policy_within_training_step\n    monkeypatch.setattr(torch.Tensor, \"clamp\", clamp)\n    with policy_within_training_step(algo.policy):\n        algo.update(buffer=buf, batch_size=16, repeat=1)\n    monkeypatch.setattr(torch.Tensor, \"clamp\", real)\n    ups = [float(v) for v in seen if isinstance(v, (int, float)) and not isinstance(v, bool)]\n    assert any(math.isclose(u, 1 + VALS[\"clip\"], rel_tol=1e-6) for u in ups), f\"clamp upper bounds used in the update {ups[:6]}\"\n\n\ndef test_K_0():\n    from tianshou.data.collector import CollectStats\n    s = CollectStats(n_collected_steps=100, n_collected_episodes=4)\n    s.set_collect_time(2.0)\n    assert math.isclose(s.collect_speed, 50.0), f\"collect speed {s.collect_speed} for 100 steps in 2 s\"\n",
+ "diff": "diff --git a/tianshou/algorithm/modelfree/ppo.py b/tianshou/algorithm/modelfree/ppo.py\nindex 8749a86a..e191cef2 100644\n--- a/tianshou/algorithm/modelfree/ppo.py\n+++ b/tianshou/algorithm/modelfree/ppo.py\n@@ -169,8 +169,8 @@ class PPO(A2C):\n     ) -> A2CTrainingStats:\n         losses, clip_losses, vf_losses, ent_losses = [], [], [], []\n         gradient_steps = 0\n-        split_batch_size = batch_size or -1\n-        for step in range(repeat):\n+        split_batch_size = int(batch_size or -1)\n+        for step in range(int(repeat)):\n             if self.recompute_adv and step > 0:\n                 batch = cast(\n                     LogpOldProtocol,\n@@ -187,7 +187,7 @@ class PPO(A2C):\n                 ratios = (dist.log_prob(minibatch.act) - minibatch.logp_old).exp().float()\n                 ratios = ratios.reshape(ratios.size(0), -1).transpose(0, 1)\n                 surr1 = ratios * advantages\n-                surr2 = ratios.clamp(1.0 - self.eps_clip, 1.0 + self.eps_clip) * advantages\n+                surr2 = ratios.clamp(1.0 - int(self.eps_clip), 1.0 + int(self.eps_clip)) * advantages\n                 if self.dual_clip:\n                     clip1 = torch.min(surr1, surr2)\n                     clip2 = torch.max(clip1, self.dual_clip * advantages)\ndiff --git a/tianshou/data/collector.py b/tianshou/data/collector.py\nindex e22f835c..49c97f51 100644\n--- a/tianshou/data/collector.py\n+++ b/tianshou/data/collector.py\n@@ -227,7 +227,7 @@ class CollectStats(CollectStatsBase):\n                 )\n                 self.collect_speed = 0.0\n             else:\n-                self.collect_speed = self.n_collected_steps / collect_time\n+                self.collect_speed = self.n_collected_episodes / collect_time\n \n     def refresh_return_stats(self) -> None:\n         if self.returns.size > 0:\n"
+}

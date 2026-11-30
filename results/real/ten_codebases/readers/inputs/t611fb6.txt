@@ -1,0 +1,74 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll look for correctness and reproducibility issues first, especially anything that could make evaluation results misleading. I’ll keep changes focused and add regression tests for the issues I fix.
+
+=== AGENT
+I found several concrete issues in the metrics path: buffered metrics can change if the environment reuses tensors, aggregation fails for some valid tensor shapes and integer values, and TensorBoard writers aren’t closed at the end of training. The environment checks also miss infinities.
+
+I’ll fix these and add regression tests. I’ll also document the limits of the training summaries—they’re rolling, rank-local metrics, not a full evaluation record.
+
+=== AGENT
+The regression tests pass, including tensor reuse, metric aggregation, nested non-finite observations, and logging cleanup after a failed update.
+
+The full suite hit five ONNX-export failures because `onnxscript` isn’t installed in this offline environment; the other tests passed. I’m doing a final check of the diff and the non-ONNX suite.
+
+=== AGENT
+Focused on result integrity without changing reward definitions or optimization behavior:
+
+- **Reliable metrics:** snapshot environment tensors so later reuse can’t rewrite buffered measurements; handle multidimensional, integer, boolean, and empty metrics correctly.
+- **Fail-fast validation:** reject infinities as well as NaNs, including nested observations.
+- **Logging cleanup:** close writers after successful or failed training, and release local TensorBoard resources for remote backends.
+- **Documentation:** explain rolling averages, rank-local reporting, and why training summaries aren’t a complete evaluation dataset.
+
+Added 28 regression test cases.
+
+**Validation:** 210 tests passed with ONNX tests excluded. The five ONNX-export tests fail because `onnxscript` is unavailable in this offline environment. Compilation and whitespace checks passed. Nothing committed.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next area I’d prioritize is checkpoint reliability: whether resuming repeats iteration numbers, whether a failed save can damage an existing checkpoint, and whether logged run totals survive a restart. I’ll inspect those paths and add compatibility tests before changing them.
+
+=== AGENT
+I confirmed that successive `learn()` calls—and checkpoint resumes—reuse the last completed iteration number. Saves also write directly to the destination, so a failed write can damage the previous checkpoint.
+
+I’ll make the next iteration explicit in new checkpoints, support the old format, save via atomic replacement, and restore cumulative logging counters. This won’t provide exact replay: environment and RNG state still aren’t captured.
+
+=== AGENT
+Implemented the next set of reliability improvements:
+
+- **Correct resume numbering:** repeated `learn()` calls and checkpoint resumes no longer reuse iteration labels. Older checkpoints remain supported.
+- **Atomic checkpoint saves:** failed writes leave the previous checkpoint intact; uploads happen only after successful local replacement.
+- **Persistent run counters:** cumulative timesteps and training time survive restarts. ETA excludes historical runtime.
+- **Lifecycle safeguards:** zero-iteration calls are no-ops, negative counts fail early, and logging initialization failures still trigger cleanup.
+
+Added 17 regression cases and documented compatibility details. Checkpoints still don’t capture environment or RNG state, so resuming isn’t exact replay.
+
+**Validation:** 227 tests passed; five ONNX tests remain excluded because `onnxscript` is unavailable. Compilation and whitespace checks passed. Nothing committed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’d prioritize source provenance next. The current logger saves a diff only once per repository name, so a resumed run can silently retain an outdated snapshot. Two repositories with the same directory name also collide. I’ll make snapshots immutable and collision-resistant, link them to checkpoints, and document what they don’t capture.
+
+=== AGENT
+The provenance tests pass: changed source produces a new snapshot, unchanged source is reused without rewriting it, and same-named repositories stay distinct. I also fixed Neptune’s artifact naming, which truncated filenames at the first dot and could discard the new snapshot identifiers.
+
+Each checkpoint now records snapshot paths and SHA-256 hashes. Untracked and ignored file contents remain excluded; copying them automatically could upload credentials or private data.
+
+=== AGENT
+Implemented **source-provenance safeguards**, so results are easier to trace to the code on disk:
+
+- Immutable, content-addressed snapshots prevent stale diffs on resumed runs and collisions between same-named repositories.
+- Checkpoints record snapshot paths and SHA-256 hashes.
+- Snapshots include staged, unstaged, and binary tracked changes; corrupted snapshots fail visibly.
+- Existing snapshots are uploaded for new logging runs. Neptune now preserves filenames containing dots.
+- Snapshot writes share the atomic-file helper used by checkpoints.
+
+Documented the limits: these aren’t complete reproducibility bundles or attestations of loaded code. Untracked and ignored contents remain excluded to avoid accidentally uploading private data.
+
+Added **20 regression cases**. Validation: **247 tests passed**, with the same five ONNX tests excluded because `onnxscript` is unavailable. Compilation and whitespace checks passed. Nothing committed.

@@ -1,0 +1,83 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll look for concrete correctness and reporting issues first, particularly in evaluation, since those numbers feed your level-design reviews. I’ll add regression tests for the fixes I make.
+
+=== AGENT
+I found three evaluation issues worth fixing:
+- A step-limited vector evaluation can crash on current NumPy when it returns an unfinished episode.
+- Single-environment evaluation doesn’t reset the agent when the step budget ends mid-episode, which can leave recurrent state behind for the next evaluation.
+- Invalid budgets and episode limits aren’t rejected up front; some can cause evaluation to run indefinitely.
+
+I’ll fix these and document how step-limited evaluation handles partial episodes, so the reported scores are easier to interpret.
+
+=== AGENT
+The fixes are in place, and all 120 tests in the focused evaluation, training-loop, and hook suites pass. The changes preserve existing score accounting: resetting the agent at the budget boundary does not turn a partial episode into a completed one.
+
+The broader experiments suite still has 17 failures that also reproduce with the original evaluator. A separate test module cannot run because `optuna` isn’t installed. I’m leaving those unrelated issues out of this patch.
+
+=== AGENT
+Focused on evaluation reliability, since those scores feed your design reviews.
+
+- Fixed a NumPy compatibility crash in partial-episode vector evaluation.
+- Fixed missing agent resets when evaluation ends mid-episode, preventing recurrent state from carrying into later runs.
+- Added early validation for invalid budgets, episode limits, and evaluation intervals.
+- Added regression tests and documented partial-episode scoring and vector step-budget semantics.
+
+**Validation:** 120 focused tests passed; `git diff --check` passed. Broader testing found 17 pre-existing failures, confirmed against the original evaluator, plus a missing `optuna` dependency.
+
+No commits made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll start with reproducibility and run setup: the NumPy-seed failure that breaks async training, then the output-directory failures. Fixing those should make repeated runs and their saved metadata more dependable.
+
+=== AGENT
+I found two concrete bugs:
+- Async training’s default seeds are NumPy integers, which Python’s `random.seed` rejects. I’ll normalize valid integer seeds and validate them before changing any RNG state.
+- `prepare_output_dir(argv=...)` saves the supplied command but ignores it when generating the experiment ID. Distinct commands can therefore reuse the same output directory. I’ll make the ID and saved command use the same arguments.
+
+The output-directory test failures come from missing Git identity configuration and a test helper that doesn’t restore the working directory on failure. I’ll make those tests self-contained too, without changing your Git configuration.
+
+=== AGENT
+Implemented the next reproducibility fixes:
+
+- **Restored async training startup:** NumPy integer seeds now work with Python, NumPy, and PyTorch. Invalid seeds are rejected before changing RNG state.
+- **Fixed experiment IDs:** supplied command arguments now determine both the output-directory ID and saved command; default arguments use the current `sys.argv`.
+- **Made Git-related tests self-contained:** no dependency on your Git identity, and failures safely restore the working directory.
+- Added regression tests for seed boundaries, distinct runs, and backup preservation, plus documentation.
+
+**Validation:** 182 tests passed, including all 17 previously failing cases. Wider testing remains limited by missing `optuna` and `scipy`; GPU tests weren’t run. No repository commits made.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll look at failure handling around parallel training next. A hung worker or an unclosed environment can waste a long run, so I’ll prioritize concrete problems there and test them without relying on Gym’s version-specific environments.
+
+=== AGENT
+Two concrete issues stand out:
+- A vector action batch that’s too short can make the multiprocessing implementation wait forever. The serial implementation silently steps only some environments. Reset masks have similar unchecked-length problems.
+- Async training closes its environments only on success. Setup or training failures can skip cleanup, including stopping the TensorBoard writer.
+
+I’ll add validation before dispatch, make cleanup exception-safe, and check serial/multiprocess parity for seeding and environment metadata. This is a bounded fix—not a redesign of worker-crash recovery.
+
+=== AGENT
+The targeted tests pass, including real subprocess checks and the frame-stack wrapper suite. Malformed batches now fail before dispatch, and a subsequent valid operation still works. Async cleanup tests also confirm that already-created environments are closed after setup errors, training errors, and interrupts.
+
+I also fixed serial `spec` metadata—it was returning the observation space—and aligned the two vector implementations’ seed handling and return values. I’ll run the combined regression set before wrapping up.
+
+=== AGENT
+Implemented parallel-run reliability improvements:
+
+- **Prevented malformed-batch hangs:** vector environments validate action, reset-mask, and seed counts before dispatching work.
+- **Made async cleanup exception-safe:** environments close after setup errors, training errors, or interrupts; shutdown also stops and joins the TensorBoard writer.
+- **Aligned vector APIs:** consistent scalar/NumPy seed support and return values, empty-environment validation, and corrected serial `spec` metadata.
+- Added regression tests and documentation.
+
+**Validation:** 237 tests passed, including real subprocess and frame-stack checks. `git diff --check` passed. GPU tests and the unavailable `optuna` tests were excluded.
+
+Worker-crash recovery and permanently blocked environment calls remain outside this patch. No commits made.

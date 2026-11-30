@@ -1,0 +1,44 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll focus on evaluation reporting. With an episode-level penalty, a rollout that stops before its final reward can look better than a finished one. The evaluator already falls back to a partial return under a short step budget, but the score file doesn’t identify it. I’ll make that distinction visible without changing how returns are calculated.
+
+=== AGENT
+Evaluation reports now show **how many returns contributed to the mean, how those rollouts ended, and their average length**. These diagnostics appear in `scores.txt` and TensorBoard for both serial and vector evaluation. The return calculation and best-checkpoint criterion are unchanged.
+
+For your launch review, the key field is `eval_partial`: if it’s `1`, the reported score is a prefix return and may omit the episode-end style penalty. Prefer an episode-count budget for comparisons, and check that truncated episodes receive the intended penalty too.
+
+I also fixed a NumPy seed compatibility issue that prevented async training workers from starting on current Python.
+
+**Verification:** 94 tests passed, 4 skipped. The GPU seed test was deselected, and the Optuna hook tests could not run because Optuna is not installed. No locomotion policies were trained or evaluated.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next improvement I’d make is to report velocity tracking and the style critic’s score separately. A change in total return alone can’t tell you which one improved. I’ll add opt-in reporting for metrics your environment supplies at episode end, with a sample count so a missing critic score can’t be mistaken for zero.
+
+=== AGENT
+Added opt-in reporting so you can tell whether a higher return came from **better velocity tracking, a lower style cost, or both**. Rewards and checkpoint selection are unchanged.
+
+To use it, have the evaluation environment put `tracking_return` and `style_cost` in the final step’s `info`, then pass `episode_metric_keys=("tracking_return", "style_cost")` to the training function or `eval_performance`.
+
+Each metric gets a mean and a sample count in `scores.txt`, TensorBoard, and evaluation hooks. For the launch review, compare `eval_metric_style_cost_count` with `eval_episodes`: if they differ, the style mean doesn’t cover the full evaluation sample. Missing scores are never treated as zero, and extra rollouts from parallel environments don’t enter the mean.
+
+**Verification:** 100 experiment tests passed, 4 skipped. The Optuna hook tests were excluded because Optuna is unavailable. No locomotion policies were trained or evaluated.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found a correctness issue in batch training: if `eval_env` is omitted, evaluation resets and steps the training environment, even when some training episodes are still in progress. That can mix unrelated transitions into one episode. I’ll make those configurations fail before training starts and preserve single-environment reuse where evaluation happens only between episodes.
+
+=== AGENT
+Fixed a rollout-integrity bug: batch evaluation could reset a simulator halfway through a training episode, leaving the policy and episode counters to continue from a state that no longer existed.
+
+Batch training with evaluation now requires an independent `eval_env` and fails before training starts if it detects shared environments, including shared slots inside a `SerialVectorEnv`. The same guard applies to single-environment evaluation **during** an episode. Evaluation **between** episodes can still reuse the environment.
+
+If earlier batch runs omitted `eval_env` or reused training simulators, I’d rerun them before relying on their launch-review numbers. Runs that already used independent simulators need no change for this fix.
+
+**Verification:** 108 experiment tests passed, 4 skipped. A new regression test checks that training receives the expected observation sequence even when evaluation runs after every step. Optuna hook tests were excluded because Optuna is unavailable.

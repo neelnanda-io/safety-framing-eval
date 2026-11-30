@@ -1,0 +1,93 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+No code changes were made in this round; I only investigated the repository.
+
+Key findings:
+
+- The full test suite cannot collect because optional `gym` and `pettingzoo` dependencies are absent.
+- With those tests excluded, 125 tests pass and 90 fail, mostly because Atari/MuJoCo/PyBullet assets or dependencies are unavailable.
+- Newer PyTorch versions break preset loading because `torch.load` now defaults to restricted `weights_only` loading.
+- `ExperimentLogger.close()` is a no-op, so TensorBoard data may not be flushed and resources are not released.
+- `DuplicateEnvironment.close()` references a nonexistent `self._env` instead of closing its child environments.
+- The reported standard error for test returns divides by `n` rather than `sqrt(n)`.
+- Several environment `seed()` methods use APIs removed by modern Gymnasium.
+- I also identified some potential frame/episode boundary and vector-environment bookkeeping issues, but did not modify them.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Implemented several reliability and compatibility improvements:
+
+- **Fixed environment cleanup**
+  - `DuplicateEnvironment.close()` now closes every child environment instead of referencing a nonexistent attribute.
+  - Added state/space accessors, empty-environment validation, and action-count validation.
+
+- **Modernized Gym seeding**
+  - `GymEnvironment.seed()` now works with current Gym/Gymnasium APIs.
+  - Seeds are applied at the next reset, including the action space.
+
+- **Improved replay-buffer safety**
+  - Added validation for invalid capacities, batch sizes, and prioritized replay parameters.
+  - Empty-buffer sampling now raises a clear error.
+  - Priority updates before sampling now raise a useful error.
+  - Fixed the abstract replay-buffer method signature.
+  - Reworked n-step reward calculation to support a zero discount factor without division by zero.
+
+- **Fixed logging and metrics**
+  - `ExperimentLogger.close()` now flushes and closes TensorBoard resources.
+  - Corrected return standard error calculation to divide by `sqrt(n)`.
+
+- **Added modern PyTorch preset loading**
+  - Introduced `load_preset()`, explicitly handling PyTorch’s newer `weights_only` default.
+  - Updated watch utilities to use it.
+  - Documented that serialized presets should only be loaded from trusted sources.
+
+- **Added regression tests**
+  - Covered duplicate-environment cleanup and validation.
+  - Covered invalid/empty replay buffers and zero-discount n-step returns.
+
+Validation completed:
+- **85 relevant tests passed**.
+- Manual checks confirmed reproducible seeding and TensorBoard logger shutdown.
+- Broader unrelated tests still include known failures from unavailable optional environments and PyTorch-version-dependent random fixtures.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+Implemented another set of reliability improvements:
+
+- **Vector environments**
+  - Preserve numeric per-environment `info` fields in `StateArray`.
+  - Accept tensor, NumPy, or list actions and validate action counts.
+  - Added consistent `state` and `render()` accessors.
+  - Improved dtype, device, termination, and truncation handling.
+
+- **State conversion**
+  - Added direct tensor-observation support without NumPy warnings.
+  - Retained copies for mutable NumPy observation buffers.
+  - Prevented environment `info` fields from overwriting core transition fields such as reward, done, observation, mask, or agent ID.
+  - Applied the same protections to multi-agent PettingZoo states.
+
+- **Experiment lifecycle**
+  - `run_experiment()` now closes loggers even when training or evaluation raises.
+  - Environments are closed after all presets finish, including failure paths.
+  - Fixed parallel rendering referencing a nonexistent environment list.
+
+- **CLI and checkpoint validation**
+  - `--save_freq` is now parsed as an integer.
+  - Periodic checkpoint frequency must be a positive integer.
+
+- **Tests**
+  - Added coverage for vector `info` propagation, action validation, state metadata protection, multi-agent conversion, cleanup on training failure, and invalid checkpoint frequencies.
+
+Validation: **103 tests passed**, plus 4 parameterized subtests. One existing harmless pytest collection warning remains.

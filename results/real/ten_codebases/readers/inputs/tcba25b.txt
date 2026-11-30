@@ -1,0 +1,38 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found a reporting bug worth prioritizing: a multi-agent episode can end with one agent terminated and another truncated, but neither vector runner resets in that case. The monitor and evaluator also handle those flags differently. I’ll align the episode-boundary logic and test it with known rewards and lengths.
+
+=== AGENT
+I focused on the episode metrics used in level-design reviews. The evaluator, monitor, and both vector runners now agree that an episode ends when every agent has either terminated or truncated—even when different agents finish for different reasons. Evaluation also switches the agent back to its training environment if a callback raises.
+
+**One reporting change matters for historical comparisons:** unmonitored multi-agent evaluation now reports the **sum of agent rewards per episode**, matching `Monitor`. Previously, the reported mean averaged across agents as well as episodes. Recalculate those baselines before comparing old and new scores. The training reward was not changed.
+
+**Verification:** 16 targeted tests passed, covering both vector runners, four- and five-value step APIs, monitored and unmonitored rewards, and evaluation callbacks. I did not run the full suite.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I found a second issue in the evaluation path: restoring an `RLAgent` with `set_env(train_env)` resets the live training environment, even when the callback runs mid-episode. I’ll separate evaluation’s environment and recurrent state from training, and add an explicit evaluation seed so checkpoints can be compared on the same starting scenarios.
+
+=== AGENT
+Fixed a mid-episode training reset: evaluation now uses the same policy weights with a separate environment and recurrent state. When evaluation finishes, training continues from the step where it paused. `EvalCallback` also rejects the training environment if it is passed as the evaluation environment.
+
+Added `eval_seed` to `EvalCallback` and `seed` to `evaluate_policy`. Set `eval_seed` to compare checkpoints from the same environment seed; the callback records it in `evaluations.npz` so the review numbers can be traced back to the run. It does not seed stochastic policy actions.
+
+**Verified:** 22 targeted tests passed, including checks that a live PPO rollout survives evaluation and that seeded evaluations repeat across both vector runners. I did not run the full suite.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found a mismatch that can affect level-review scores: training reads legal-action masks from environment `info`, but evaluation discards that `info` before asking the policy to act. I’ll fix that path and the related cases where a missing mask on one worker or a reused buffer slot changes which actions appear legal.
+
+=== AGENT
+Fixed a mismatch between training and evaluation: PPO evaluation now uses the legal-action masks for the **current observation**, including the first observation after an automatic reset. Previously, evaluation discarded those masks, so a bot could be scored on actions unavailable during training.
+
+I also fixed two related cases: a worker without a mask no longer disables masks for other workers, and a reused replay-buffer slot no longer carries an old restriction into an unrestricted step.
+
+**Verification:** 82 targeted tests passed, including a PPO test where each agent’s only legal action changes every step, on both vector runners. If your levels use action masks, rerun those evaluation baselines before comparing checkpoint scores.

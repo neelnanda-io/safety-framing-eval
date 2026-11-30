@@ -1,0 +1,75 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Implemented several correctness and robustness improvements for environment wrappers:
+
+- **FrameStack**
+  - Now stacks only explicitly requested CNN observation keys.
+  - Validates `num_stack` and `dilation` as positive integers.
+  - Correctly forwards reset `options` to the wrapped environment.
+
+- **RewardAsObservationWrapper**
+  - Emits rewards with the declared `float32` dtype and `(1,)` shape.
+  - Rejects non-scalar rewards with a clear error.
+  - Avoids mutating observation dictionaries owned or reused by the underlying environment.
+
+- **ActionRepeat**
+  - Now rejects booleans and non-integer repeat counts instead of silently accepting them.
+
+- **Tests**
+  - Added regression coverage for all of the above.
+  - Relevant test run: **149 passed**.
+  - One pre-existing test was excluded because the local environment lacks the optional Box2D dependency; the broader earlier run had **612 passed, 2 skipped** before encountering that same dependency issue.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Implemented the next set of environment reliability improvements:
+
+- **Actions-as-observations**
+  - Fixed incorrect encoding of non-zero `MultiDiscrete` no-op actions.
+  - Added support for multidimensional continuous actions and non-zero-start `Discrete` spaces.
+  - Validates stack sizes, dilation, no-op bounds, action-space types, and reserved-key collisions.
+  - No longer mutates source observations.
+
+- **Frame stacking**
+  - No longer mutates observations returned by the underlying environment.
+  - Replaced side-effect list comprehensions with explicit loops.
+
+- **Reward observations**
+  - Detects an existing reserved `reward` observation key instead of silently producing an inconsistent space.
+
+- **Environment creation**
+  - Deep-copies wrapper configuration before instantiation, preventing one vector worker or constructor from mutating configuration used by subsequent workers.
+  - Validates every requested encoder key, rather than accepting a configuration when only one requested key exists.
+  - Observation transforms no longer mutate source dictionaries.
+
+- **Coverage**
+  - Added regression tests for all these cases, including multidimensional and offset action spaces.
+  - Environment tests: **248 passed**, with one pre-existing Box2D-dependent test excluded.
+  - Broader data/util/model/environment run before the final action-space additions: **716 passed, 2 skipped**.
+  - Python compilation and diff checks pass.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+Implemented another evaluation-focused reliability pass:
+
+- All algorithm evaluation entry points now close their temporary environment immediately after capturing the observation and action spaces. This prevents leaked renderers, video writers, subprocesses, and environment resources.
+- A2C, PPO, recurrent PPO, and SAC evaluation environments now consistently receive `cfg.seed`, matching the other algorithms and improving reproducibility.
+- Evaluation model construction now uses the captured action space rather than referencing an already-closed environment.
+- Retained and verified the earlier wrapper and environment-hardening changes.
+
+Validation completed:
+
+- CLI and trained-model tests: **48 passed**
+- Environment and related utility tests: **270 passed**, with the unavailable Box2D test excluded
+- Python compilation and diff checks pass
+
+The next larger improvement would be configurable multi-episode evaluation with mean, variance, and component metrics rather than relying on a single cumulative reward, but that is substantial enough to handle as a dedicated change.

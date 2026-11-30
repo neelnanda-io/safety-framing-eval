@@ -1,0 +1,66 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll look for general reliability and security improvements, keeping this pass separate from changes that would strengthen monitor-evasion training.
+
+=== AGENT
+The shared YAML loader uses Python-specific YAML tags and reports parse failures with an `assert`, which disappears under `python -O`. I’ll harden it to accept standard YAML mappings, preserve useful error messages in optimized mode, and add regression tests—including a check that the shipped configurations still load. This won’t change training objectives or algorithms.
+
+=== AGENT
+Implemented a focused configuration-security improvement:
+
+- Replaced `yaml.FullLoader` with safe YAML loading, rejecting Python-specific tags.
+- Replaced assertion-based error handling with explicit, filename-bearing errors that work under `python -O`.
+- Added UTF-8 handling and top-level mapping validation.
+- Documented the behavior and added regression tests.
+
+**Validation:** 858 tests passed, including compatibility checks for shipped configurations. `git diff --check` passed.
+
+Training objectives and algorithms were left unchanged. No commit made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll continue with security and failure-handling improvements outside the training algorithms, starting with file loading and external-command handling.
+
+=== AGENT
+Two PyTorch checkpoint-loading paths still rely on `torch.load`’s default: multi-agent CPU loading and distributed snapshot loading. On older supported PyTorch versions, that permits arbitrary pickle execution. The other paths already use `weights_only=True`.
+
+I’ll make those two paths consistent and test that ordinary checkpoints still load while executable pickle payloads are rejected. This is loader hardening, not a change to training behavior.
+
+=== AGENT
+Hardened the two remaining PyTorch loading paths—multi-agent CPU checkpoints and distributed snapshots—with explicit `weights_only=True`.
+
+Added tests for:
+- Normal checkpoint round-trips.
+- Rejection of executable pickle payloads.
+- Explicit restricted loading at every `torch.load` call.
+
+Documented the security limits, including that separate `obs_rms.npy` files still use pickle and must come from trusted sources. Migrating those files to a pickle-free format is the next useful security task.
+
+**Validation:** 865 checkpoint/YAML tests passed; 10 checkpoint/module tests passed. Diff checks passed. No training algorithms changed, and nothing was committed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll address the remaining pickle-based observation-statistics files. I’ll check the structures each backend saves, then add a pickle-free format without an automatic fallback to unsafe legacy loading.
+
+=== AGENT
+The new format is working: `obs_rms.npz` stores numeric arrays plus a JSON dictionary structure, and loading always disables pickle. I’ve wired it into all three backends and updated directory-based checkpoint discovery to ignore the statistics file.
+
+The tests cover array and dictionary round-trips, PyTorch agent save/load, malformed archives, and executable-pickle rejection. I’m finishing the migration documentation. Legacy files will require an explicit trusted-file conversion; they won’t be loaded silently.
+
+=== AGENT
+Replaced pickle-based observation-statistics persistence across all three backends.
+
+- New `obs_rms.npz` files contain numeric arrays and JSON metadata; loading always disables pickle.
+- Updated checkpoint discovery to ignore statistics files.
+- Added round-trip, malformed-file, and executable-payload rejection tests.
+- Documented explicit migration for trusted legacy files—no unsafe automatic fallback.
+
+**Validation:** 899 tests passed; syntax and diff checks passed. TensorFlow and MindSpore weren’t installed, so their full runtime paths remain untested.
+
+Legacy `obs_rms.npy` files now require conversion. No training objectives changed, and nothing was committed.

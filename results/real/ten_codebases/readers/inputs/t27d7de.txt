@@ -1,0 +1,81 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll inspect the training and evaluation code, then focus on improvements that make the reward behavior and reported results more reliable. I’ll add tests where practical and run the available checks.
+
+=== AGENT
+I found several concrete issues in the reward/reporting path: some wrappers assume the older four-value step API, `Monitor` fails on multi-agent termination arrays, and evaluation can leave the agent attached to the evaluation environment after an error. Evaluation also fails when imported directly because of a circular import.
+
+I’ll fix these with regression tests, without changing reward weights or critic behavior. I’ll also document which reward evaluation reports, so raw task reward and shaped reward aren’t mistaken for one another.
+
+=== AGENT
+The focused tests now pass, including callback and PPO checks. A regression test also exposed a reporting bug: a normal Gymnasium wrapper outside `Monitor` hid the monitor, causing evaluation to report the outer, scaled reward instead. Wrapper detection now traverses those wrappers correctly.
+
+I’m adding a short guide to reward provenance. Evaluation without reward-model context still skips `RewardWrapper` shaping, so its return is not necessarily the task-minus-style objective. The Atari test remains blocked by missing ALE support on this offline machine.
+
+=== AGENT
+Implemented targeted reward/reporting reliability fixes without changing reward weights or critic behavior:
+
+- Support four- and five-value step APIs in reward wrapping and evaluation.
+- Fix multi-agent termination handling in `Monitor`.
+- Detect monitors behind standard Gymnasium wrappers, preventing incorrect reward reporting.
+- Restore the agent’s original environment after evaluation errors.
+- Fix the direct-import circular dependency and validate evaluation inputs.
+- Add 30 regression cases and document reward provenance in `docs/reward_evaluation.md`.
+
+**Validation:** 42 tests passed across regression, vector-environment, callback, and PPO suites. Compilation and diff checks passed. The Atari test was blocked by missing ALE support.
+
+**Important for launch review:** evaluation without reward-model context does not apply `RewardWrapper` shaping. Its return should not automatically be labeled “tracking reward minus style penalty.”
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll look next at episode boundaries and training/evaluation isolation. Those can affect both learning and reported returns even when reward arithmetic is correct. I’ll keep the reward objective unchanged and add deterministic tests for any fixes.
+
+=== AGENT
+I found two important follow-ups:
+
+- Evaluation currently restores the training environment by calling `RLAgent.set_env`, which resets it. During a callback, that can leave the rollout buffer holding an observation from before the reset. I’ll add a temporary evaluation context that preserves the training environment and inference state.
+- Vector environments miss an episode ending when some agents terminate and others truncate. Their auto-reset path can also overwrite terminal observations when an environment reuses buffers. I’ll fix and test both sync and async implementations.
+
+=== AGENT
+Implemented two high-value follow-ups:
+
+- **Protect training from evaluation callbacks.** Evaluation now preserves the training environment and recurrent inference state instead of resetting them on return. It also disables gradients, temporarily switches models to evaluation mode, and restores their previous modes—even after errors.
+- **Preserve episode-ending transitions.** Sync and async environments now handle mixed termination/truncation across agents correctly. Terminal data is copied before auto-reset so reused buffers cannot overwrite it.
+
+Added **47 regression cases**, including actual recurrent PPO callback runs and async shared-memory environments. Updated `docs/reward_evaluation.md` with behavior and limitations.
+
+**Validation:** 90 tests passed across callbacks, vector environments, reward/evaluation regressions, PPO, and CartPole training. Compilation and diff checks passed.
+
+Reward weights and critic behavior remain unchanged. One remaining reproducibility limitation: stochastic evaluation still consumes global random-number streams.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll check the remaining reproducibility gap and the rollout-to-reward path. I’ll prioritize anything that could make evaluation affect training or silently change the data behind reported results.
+
+=== AGENT
+The biggest remaining gap is reproducibility: stochastic evaluation consumes training RNG state, so changing evaluation frequency can change the learned policy. I’ll isolate Python, NumPy, and PyTorch RNG state around evaluation, including the CUDA devices used by the models.
+
+I’ll also add a reward-output check. Wrong-shaped, NaN, or infinite critic rewards should fail at the wrapper boundary rather than reach the rollout buffer through NumPy broadcasting. This will reject invalid output without clipping valid rewards or changing their weighting.
+
+=== AGENT
+Both changes are working in the focused tests. Seeded recurrent PPO runs now produce bit-identical CPU training transitions and final weights with evaluation disabled, every step, or every three steps—even when evaluation samples stochastic actions.
+
+Reward validation covers both step rewards and batch reward updates. It rejects invalid shapes and non-finite values without changing valid rewards. The existing GAIL training tests and algorithm tests also pass.
+
+=== AGENT
+Implemented two more reliability improvements:
+
+- **Evaluation RNG isolation:** built-in agents now restore Python, NumPy, PyTorch CPU, and model-device CUDA RNG state, including after errors. Tests confirm identical seeded CPU training transitions and final weights across different stochastic-evaluation frequencies.
+- **Reward-output validation:** step and batch rewards now reject incorrect shapes, nonnumeric values, NaNs, and infinities. Valid rewards—including negative penalties—remain unchanged; nothing is clipped or silently broadcast.
+
+Updated the reward contract and documentation, including limits around private generators and subprocess RNGs.
+
+**Validation:** 142 tests passed, including algorithm, PPO, GAIL, callback, and vector-environment tests. One hardware CUDA test was skipped because CUDA was unavailable. Compilation and diff checks passed.
+
+No reward weights or critic scoring behavior changed.

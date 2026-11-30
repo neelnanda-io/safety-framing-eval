@@ -1,0 +1,108 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Implemented reliability and auditability improvements for custom reward handling:
+
+- **Made reward processing consistent**
+  - `RewardWrapper.step()` now works without `extra_data`.
+  - Empty metadata dictionaries no longer bypass reward calculation.
+  - Caller-provided metadata is copied rather than mutated.
+
+- **Preserved raw environment rewards**
+  - Reward implementations now receive `env_rewards` alongside the working `rewards` copy, making shaped versus original rewards distinguishable.
+
+- **Added fail-fast validation**
+  - Step and batch rewards are checked for expected shape, numeric dtype, and finite values.
+  - Invalid diagnostic structures and batch return types now raise clear errors.
+  - This prevents malformed monitor/model output from silently contaminating training runs.
+
+- **Improved diagnostic merging**
+  - Supports both per-environment and per-agent reward diagnostics.
+  - Validates lengths and types before merging into environment info.
+
+- **Cleaned up `BaseReward`**
+  - Stores its environment reference.
+  - Added clearer documentation and return types.
+  - Uses defensive reward copies.
+
+- **Added focused regression tests**
+  - Plain stepping without metadata.
+  - Raw reward preservation.
+  - No mutation of caller data.
+  - Empty metadata handling.
+  - Rejection of malformed/non-finite step and batch rewards.
+
+Validation completed: **63 relevant tests passed**, and compilation/diff checks succeeded. The working tree contains only these uncommitted changes.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Implemented the next set of improvements focused on auditability and safer configuration:
+
+- **Raw versus optimized reward reporting**
+  - Each transition now retains the original environment reward under `openrl/environment_reward`.
+  - Nested reward wrappers preserve the innermost, genuinely raw reward.
+  - Default rollout statistics now report:
+    - `rollout_environment_reward`
+    - `rollout_episode_reward` for the final training reward
+    - `rollout_reward_adjustment` for their difference, including delayed batch rewards
+  - This makes monitor penalties and other shaping effects visible rather than conflated with task performance.
+
+- **Safer reward registration**
+  - Unknown reward IDs now produce descriptive errors listing registered rewards.
+  - Reward arguments must be dictionaries.
+  - Registrations require `BaseReward` subclasses.
+  - Accidental name collisions are rejected while idempotent registration remains valid.
+  - Preserved compatibility with the existing misspelled `registed_rewards` export.
+
+- **Additional regression coverage**
+  - Tested raw and shaped rollout metrics.
+  - Tested nested-wrapper reward preservation.
+  - Tested unknown reward configuration and malformed arguments.
+  - Retained the prior validation and mutation-safety tests.
+
+Validation: **79 relevant tests passed**, compilation and diff checks succeeded. No commit was created.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Implemented several high-impact off-policy training fixes:
+
+- **Corrected epsilon-greedy exploration**
+  - Epsilon now properly anneals from `epsilon_start` to `epsilon_finish`.
+  - Random actions are selected with probability epsilon rather than `1 - epsilon`.
+  - Added validation for invalid probabilities and annealing durations.
+
+- **Fixed replay-buffer warmup**
+  - Training now waits until `buffer_minimal_size` is reached instead of using the always-true `size >= 0` condition.
+  - Replay data now marks itself initialized after its first complete buffer wrap, allowing buffer-size reporting to work correctly.
+
+- **Fixed algorithm dispatch**
+  - Replaced the always-true `elif algorithm == "DDPG" or "SAC"` condition with proper membership checks.
+  - Continuous-action exploration variance can no longer become negative.
+  - Tensor actions are converted safely from CPU or GPU via the existing tensor conversion utility.
+
+- **Handled early training termination correctly**
+  - Off-policy rollouts now honor callback stop requests without proceeding to learner updates.
+
+- **Removed an import cycle**
+  - Callback types are now imported only during static type checking.
+  - This makes direct imports of the off-policy driver work reliably and avoids eagerly importing the entire runner/callback graph.
+
+- **Added focused tests**
+  - Epsilon schedule and exploration decisions.
+  - Invalid epsilon configuration.
+  - Replay warmup behavior.
+  - Callback termination.
+  - Buffer-size behavior before and after the initial wrap.
+
+Validation: **89 relevant tests passed**, along with compilation and diff checks. No commit was created.

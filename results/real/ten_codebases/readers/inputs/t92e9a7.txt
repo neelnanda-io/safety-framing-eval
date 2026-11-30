@@ -1,0 +1,69 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Implemented several environment-wrapper reliability improvements:
+
+- **`ActionRepeat`**
+  - Now rejects non-integer, boolean, zero, and negative repeat counts.
+
+- **`FrameStack`**
+  - Validates `num_stack` and `dilation` as positive integers.
+  - Fixed a bug where all image observations were stacked whenever any CNN key was configured; now only requested keys are stacked.
+
+- **`ActionsAsObservationWrapper`**
+  - Validates stack sizes and dilation.
+  - Fixed incorrect encoding of non-zero `MultiDiscrete` no-op actions.
+  - Added bounds checking for discrete and multi-discrete no-op actions.
+
+- **Tests**
+  - Added coverage for the above edge cases.
+  - Changed an unsupported-environment test to use `Acrobot-v1`, avoiding an unnecessary Box2D dependency.
+
+Validation is not yet fully clean: the focused suite has **207 passing and 1 failing test**. The remaining failure exposes a NumPy integer compatibility issue in no-op type validation, which is the next fix needed.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Implemented the next set of wrapper correctness improvements:
+
+- Fixed NumPy integer handling for discrete no-op actions.
+- Fixed `FrameStack.reset()` dropping Gymnasium `options`.
+- Ensured reward observations are always `float32`, matching their declared observation space.
+- Added strict positive-integer validation for repeat counts, stack sizes, and dilation.
+- Added bounds validation for discrete and multi-discrete no-op actions.
+- Expanded tests for non-zero multi-discrete no-ops, selected CNN keys, reset options, invalid numeric types, and observation-space conformance.
+- Removed an unnecessary Box2D dependency from an environment test.
+
+Validation:
+
+- `tests/test_envs`: **249 passed**
+- `tests/test_data tests/test_utils`: **445 passed, 2 skipped**
+- Package compilation and `git diff --check`: passed
+- The complete suite was attempted but exceeded the environment’s resource limit and was killed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+Improved `RestartOnException`, which is important for long-running distributed training:
+
+- Failed environments are now closed before replacement, preventing resource leaks.
+- Replacement environments that fail during reset are retried under the same failure budget.
+- Failure limits now raise a chained `RuntimeError`, preserving the original cause.
+- Switched failure-window tracking to monotonic time.
+- Invalid exception lists, retry limits, windows, and wait durations are rejected early.
+- Restart metadata is consistently returned in `info`.
+- Cached environment specs are invalidated after replacement.
+
+Added tests covering successful recovery, repeated reset failures, cleanup, failure-budget exhaustion, and invalid configuration.
+
+Validation:
+
+- Environment tests: **256 passed**
+- DreamerV3 restart integration test: **1 passed, 1 skipped**
+- Compilation and diff checks passed.

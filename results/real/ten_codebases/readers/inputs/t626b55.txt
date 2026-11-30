@@ -1,0 +1,45 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues that can affect review numbers without any change to the policy: small parallel evaluations can favor short episodes, and the printed uncertainty on returns is too small. I’ll fix those, along with two TensorBoard logging issues, and check them with deterministic tests.
+
+=== AGENT
+I fixed two issues that could affect launch-review numbers without changing the policy or reward:
+
+- **Episode selection:** When fewer test episodes were requested than there were parallel environments, evaluation could favor short episodes because they finished first. It now selects episodes at the start and waits for them to finish.
+- **Reported uncertainty:** The printed standard error of mean return now divides the standard deviation by √N rather than N. Previously, a 100-episode evaluation understated that uncertainty by a factor of 10. This is uncertainty across episodes for one policy, not across training runs.
+
+I also fixed TensorBoard logging so hyperparameter metrics honor the requested step and closing the logger flushes pending events.
+
+All three new regression tests passed. The targeted suite had 15 passes and four failures in CartPole trajectory expectations; I reproduced all four on the unchanged checkout.
+
+For the review, I’d rerun any evaluation that requested fewer episodes than parallel environments. If only the printed standard error was used, it can be corrected from the logged standard deviation and episode count without rerunning.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I found a reporting issue upstream of the launch plots: if an agent was trained several times on the same environment, the plot loader silently kept just one run. The `--timesteps` option also moved the last data point instead of setting an axis limit. I’ll fix both so the plots show what was actually measured, without changing training or saved policies.
+
+=== AGENT
+Training plots now show **every run** for an agent and environment. Previously, repeated runs silently overwrote one another in the plot loader, so the curve in a review could depend on directory listing order. `--timesteps` now sets the axis limit without moving the last measurement: a run that stopped early looks like it stopped early.
+
+New runs record the exact agent and environment names in `run.json`, so names containing underscores are grouped correctly. Existing CSVs remain usable. The documentation also clarifies that each shaded band shows episode variability *within* a run, not uncertainty across training runs.
+
+All five plotting and logging tests passed. **No retraining is needed** for these fixes; regenerate the plots from the existing run directories.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found a training issue in Soft Actor-Critic: its critic target includes an entropy term for the *next* action even after a true terminal step, when there is no next action. I’ll fix that while preserving bootstrapping at time limits, and check the related log-probability calculation for actions near their bounds.
+
+=== AGENT
+I fixed two issues in Soft Actor-Critic training. At a true terminal step, the critic target is now exactly the observed reward; it no longer includes an entropy bonus for a next action that never happens. At a time limit, SAC still bootstraps. Legacy Gym environments that report `TimeLimit.truncated` now preserve that distinction too.
+
+I also fixed the action log-probability calculation near actuator bounds. When `tanh` rounded to ±1, the old calculation lost part of the entropy gradient. The new formula computes it from the pre-squash action without changing how actions are sampled.
+
+**Verification:** 33 targeted tests passed, and a five-episode SAC training smoke test with forced time limits kept both critics and the policy finite.
+
+These fixes affect training, not historical returns. For the launch review, compare freshly trained policies under the same evaluation protocol rather than adjusting old scores.

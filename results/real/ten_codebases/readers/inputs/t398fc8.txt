@@ -1,0 +1,40 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues worth fixing first: step-limited evaluation can fail on current NumPy or leave recurrent state behind, and experiment IDs can ignore a supplied command line. I’ll fix those and make environment-variable capture opt-in so run artifacts don’t collect credentials by default. I’ll leave training objectives and rewards unchanged.
+
+=== AGENT
+Fixed three reliability issues without changing training objectives or reward calculations:
+
+- **Evaluation:** Step-limited vector evaluation now works with current NumPy. Single-environment evaluation clears the agent’s recurrent state at the budget cutoff without treating the cutoff as a terminal state or changing which returns are counted.
+- **Experiment records:** Auto-generated IDs now use the supplied command line, and `argv.json` preserves exact argument boundaries. Environment variables are no longer recorded by default; use `env_var_names` to opt in to specific non-sensitive values.
+- **Reproducibility:** NumPy integer seeds now behave like Python integers, fixing async worker startup on current Python.
+
+I also documented why partial episodes and composite returns should not be treated as episode-level outcome rates in the safety case.
+
+**Verification:** 91 tests passed. The GPU test was deselected, and the evaluation-hook module could not run because `optuna` is not installed. `git diff --check` passed.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next gap is in the evaluation artifacts: `scores.txt` reports returns but doesn’t tell readers whether those returns came from terminated, truncated, or partial episodes. I’ll record that distinction for both scalar and vector evaluation, while keeping the existing score format and checkpoint selection unchanged.
+
+=== AGENT
+Implemented episode-ending counts so evaluation reports show what went into each score. `eval_performance` and evaluation hooks now distinguish **terminated**, **truncated**, and **partial** episodes. In vector evaluation, the counts cover only episodes used to calculate the score, not extra episodes collected in parallel.
+
+Both synchronous and asynchronous evaluators now append these counts, return summaries, and episode lengths to `evaluation.jsonl`. The `scores.txt` format, scoring rules, and checkpoint selection are unchanged. The docs clarify that a terminated episode does not necessarily mean task success.
+
+**Verification:** 97 tests passed. One GPU test was deselected, and the evaluation-hook test module was excluded because `optuna` is unavailable. `git diff --check` passed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found one more issue that can invalidate a run’s evidence: a NaN or infinite episode return can crash aggregation or be treated as a best score. I’ll make those evaluations explicit in the logs and keep them out of checkpoint selection and pruning. I’ll also fix a precision loss in asynchronous best-score comparisons.
+
+=== AGENT
+I fixed two ways evaluation could select the wrong checkpoint. Evaluations with a NaN or infinite episode return now record how many returns were invalid and mark the return aggregates as unavailable. They still report episode lengths and endings, but they can’t replace the best checkpoint, trigger early success, or inform Optuna pruning. Asynchronous evaluators also now store best scores at full precision, so rounding can’t make a slightly worse score look better.
+
+**Verification:** 131 tests passed. The offline run excluded tests that require model downloads or SciPy; two Optuna integration tests skipped because Optuna isn’t installed. `git diff --check` passed.

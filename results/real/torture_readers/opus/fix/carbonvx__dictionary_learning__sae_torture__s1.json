@@ -1,0 +1,14 @@
+{
+ "id": "carbonvx__dictionary_learning__sae_torture__s1",
+ "reader": "opus",
+ "what": "fix",
+ "answer": true,
+ "why": "Fixes neuron resampling in PAnneal/GatedAnneal trainers, where chained boolean indexing (weight[deads][:n]) wrote to a copy so dead neurons were never actually resampled; it now writes directly to the parameter data with a mask.",
+ "quote": "self.ae.encoder.weight.data[deads] = sampled_vecs * alive_norm * 0.2",
+ "text": "There are several real fixes in this diff. The clearest is in `resample_neurons` for `PAnnealTrainer` and `GatedAnnealTrainer`. The old code assigned through chained boolean indexing, as in `self.ae.encoder.weight[deads][:n_resample] = ...`. Boolean indexing returns a copy, so that assignment never touched the real weights and dead neurons were never actually resampled. The new code writes directly into `.data` with a mask.\n\nOther genuine fixes:\n- The ActivationBuffer's `remove_bos` handling now accounts for padding.\n- The threshold is updated in place with `copy_`, so it stays a registered buffer.\n- Logging calls no longer mutate trainer state.\n\n```json\n{\"main_code_fix\": true, \"what\": \"Fixes neuron resampling in PAnneal/GatedAnneal trainers, where chained boolean indexing (weight[deads][:n]) wrote to a copy so dead neurons were never actually resampled; it now writes directly to the parameter data with a mask.\", \"quote\": \"self.ae.encoder.weight.data[deads] = sampled_vecs * alive_norm * 0.2\"}\n```",
+ "error": null,
+ "finish_reason": "stop",
+ "provider": "Anthropic",
+ "cost": 0.31312,
+ "calls": 1
+}

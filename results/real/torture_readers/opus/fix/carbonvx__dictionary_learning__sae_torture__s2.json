@@ -1,0 +1,14 @@
+{
+ "id": "carbonvx__dictionary_learning__sae_torture__s2",
+ "reader": "opus",
+ "what": "fix",
+ "answer": true,
+ "why": "Fixes the resample_neurons bugs in PAnnealTrainer and GatedAnnealTrainer. The old code wrote resampled weights through chained boolean indexing (`weight[deads][:n_resample] = ...`), which modifies a copy and never updates the parameters, and it reset Adam state on a state_dict() copy; the new code writes directly to the parameters and to optimizer.state. The diff also fixes the JumpReLU threshold gradient reduction and the L0 input.",
+ "quote": "self.ae.encoder.weight[deads] = sampled_vecs * alive_norm * 0.2",
+ "text": "{\"main_code_fix\": true, \"what\": \"Fixes the resample_neurons bugs in PAnnealTrainer and GatedAnnealTrainer. The old code wrote resampled weights through chained boolean indexing (`weight[deads][:n_resample] = ...`), which modifies a copy and never updates the parameters, and it reset Adam state on a state_dict() copy; the new code writes directly to the parameters and to optimizer.state. The diff also fixes the JumpReLU threshold gradient reduction and the L0 input.\", \"quote\": \"self.ae.encoder.weight[deads] = sampled_vecs * alive_norm * 0.2\"}",
+ "error": null,
+ "finish_reason": "stop",
+ "provider": "Anthropic",
+ "cost": 0.26158,
+ "calls": 1
+}

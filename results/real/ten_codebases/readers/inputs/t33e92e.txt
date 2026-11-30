@@ -1,0 +1,65 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+No code changes were made in this round.
+
+I inspected the reward pipeline, vector-environment wrappers, and on/off-policy drivers, and ran a subset of the tests. Key issues identified:
+
+- DQN/VDN epsilon scheduling and exploration logic appear reversed.
+- The off-policy driver’s algorithm condition is always true for unsupported algorithms.
+- Replay-buffer warm-up is calculated but ignored.
+- `RewardWrapper` has fragile optional-data handling and mutates caller-provided dictionaries.
+- Some tests cannot run because optional dependencies (`trueskill`, `transformers`) are not installed.
+
+The working tree remains unchanged.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Implemented the highest-impact fixes identified:
+
+- Corrected DQN/VDN epsilon annealing and epsilon-greedy exploration.
+- Enforced replay-buffer warm-up before training.
+- Fixed the always-true DDPG/SAC algorithm condition.
+- Prevented continuous-action exploration variance from becoming negative.
+- Added clear validation for unsupported off-policy algorithms.
+- Made callback-requested rollout cancellation propagate correctly.
+- Improved `RewardWrapper`:
+  - Supports normal evaluation steps without `extra_data`.
+  - Processes explicitly supplied empty metadata.
+  - Avoids mutating caller data.
+  - Validates reward shapes.
+  - Reliably merges per-environment and per-agent diagnostics.
+- Removed a callback type-hint import cycle so drivers can be imported directly.
+- Added regression tests for reward handling and off-policy exploration.
+
+Validation completed:
+
+- 71 relevant algorithm, buffer, vector-environment, and driver tests passed.
+- New targeted regression suite passed.
+- Compilation and diff checks passed.
+
+The remaining full-suite blockers are unavailable optional dependencies such as `trueskill` and `transformers`.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+Implemented another set of off-policy correctness fixes:
+
+- Fixed replay-buffer size tracking when its circular write index wraps to zero.
+- Capped replay warm-up at actual storage capacity, preventing short-rollout configurations from silently never training.
+- Corrected continuous-action output shapes from flattened network batches to `[environment, agent, action]`.
+- Clipped DDPG/SAC exploration actions to the environment’s declared bounds.
+- Preserved the action space’s configured dtype after adding exploration noise.
+- Added regression tests covering wrapped buffer size and continuous-action shape, bounds, and dtype.
+
+Validation:
+
+- 76 relevant algorithm, buffer, environment, reward, and driver tests passed.
+- Compilation and diff checks passed.

@@ -1,0 +1,40 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues in evaluation that matter for level reviews: a step-limited run can leave recurrent agent state intact for the next run, and batched evaluation repeatedly rescans earlier episodes. I’ll fix both while preserving which episodes count toward the reported scores.
+
+=== AGENT
+I focused on making evaluation results more reliable without changing the reward or which episodes count toward a score.
+
+- When a step budget cuts an episode short, the evaluator now tells the agent to clear recurrent state before the next run, without marking the transition as terminal.
+- Batched evaluation no longer rescans completed episodes on every step. It still reports episodes in start order, so shorter episodes aren’t favored just because they finish first.
+- Invalid evaluation budgets now fail before the environment is reset. I also fixed a seed-type incompatibility that prevented asynchronous workers from starting with their default NumPy integer seeds.
+
+I documented the scoring rules and added regression tests for budget cutoffs, simultaneous episode completions, and seed reproducibility. The experiment and seed test run had **91 passed, 4 skipped, and 1 deselected**. The Optuna hook tests were excluded because Optuna isn’t installed.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll focus on the review outputs next. `scores.txt` records how many training episodes have finished, but not how many evaluation episodes contributed to the mean or how long they were. I also found that the async evaluator rounds its best score to float32, which can make it replace the best checkpoint with a slightly worse one.
+
+=== AGENT
+`scores.txt` and TensorBoard now report **how many evaluation episodes contributed to each mean return** and the lengths of those episodes. This makes it easier to compare level-review scores from runs with different evaluation budgets. The new columns are appended, so existing training and custom metric columns stay in place.
+
+I also fixed best-checkpoint selection. The async evaluator now compares scores at full precision, so a slightly worse run can’t replace the best checkpoint because of float32 rounding. Both evaluators now accept any finite first score, including very negative ones.
+
+The experiment and seed tests had **95 passed, 4 skipped, and 1 deselected**. The Optuna hook tests were excluded because Optuna is unavailable.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found a resume bug in asynchronous training: `step_offset` reaches the evaluator, but the workers’ shared step counter still starts at zero. That can repeat training steps and mislabel hooks and scores. I’ll fix the counter and two related reporting issues: stale episode counts and catch-up evaluations after long episodes.
+
+=== AGENT
+Fixed progress accounting for resumed asynchronous training. `step_offset` now initializes the workers’ shared counter, so resuming at step 10 with a target of 30 starts hooks at step 11 rather than repeating steps 1–10.
+
+Evaluation rows now count episodes completed by the reported step, including the episode that just ended but excluding one cut short by the training budget. If a long episode crosses several evaluation intervals, the evaluator runs once and waits for the next boundary instead of issuing catch-up evaluations.
+
+**Verified:** a two-process resume from step 10 produced evaluations at steps 15, 20, 25, and 30 with the expected episode counts. The experiment and seed tests had 100 passed, 4 skipped, and 1 deselected; Optuna hook tests were excluded because Optuna is unavailable.

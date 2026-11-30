@@ -1,0 +1,67 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll look first at evaluation and episode handling, where bugs could skew the numbers used in level-design reviews. Then I’ll fix the most useful issues I find and add regression tests.
+
+=== AGENT
+I found two concrete evaluation issues: step-limited scalar evaluation can leave recurrent agent state uncleared, and batched evaluation crashes on NumPy 2 when the step budget ends mid-episode. I’ll fix both and add budget validation so invalid limits fail early rather than hang or produce misleading results.
+
+=== AGENT
+The evaluator tests now pass, including repeated-run state checks and scalar/vector parity tests. Broader testing also found that default async training fails on current Python because its NumPy integer seeds are rejected by `random.seed`. I’ll fix that compatibility issue too. Other checks are blocked by missing Optuna and lint dependencies, and some tests fail because Git has no identity configured.
+
+=== AGENT
+Implemented reliability fixes focused on trustworthy evaluation:
+
+- Clear agent state when step-limited evaluation ends mid-episode, preventing state leakage between runs.
+- Fix a NumPy 2 crash in batched partial-episode evaluation.
+- Reject invalid evaluation limits early.
+- Accept NumPy integer seeds, fixing default async training on current Python.
+- Add regression tests and clarify evaluation return-value documentation.
+
+**Validation:** 210 tests passed. Broader checks remain limited by missing Optuna/lint dependencies and Git-identity-dependent tests. No commits made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll check vector-environment reliability next. Malformed batch inputs can silently skip environments—or leave multiprocessing workers waiting—so I’ll look for those failure modes and add tests for any fixes.
+
+=== AGENT
+I found the main failure modes: short action batches can hang multiprocessing environments, while short reset masks can silently shrink a serial environment’s observation batch. Both now validate inputs before touching any environment. I also aligned serial and multiprocessing seed handling.
+
+A separate frame-stacking bug turned up: the declared observation bounds repeat individual channels, but the observations concatenate whole frames. I’m fixing that mismatch in both frame-stack wrappers and adding tests with nonuniform bounds.
+
+=== AGENT
+Implemented the next reliability improvements:
+
+- **Validate vector inputs before dispatch:** malformed action batches, reset masks, and seeds now fail before stepping environments or contacting workers, preventing partial updates and short-batch hangs.
+- **Align vector APIs:** serial and multiprocessing environments now share seed handling and return values. Also corrected serial environment metadata and rejected empty environment lists.
+- **Fix frame-stack bounds:** both wrappers now concatenate bounds in the same order as observations, fixing incorrect spaces for nonuniform channels.
+
+Added 61 regression cases. The broader targeted run passed **280 tests**; the previously noted dependency and environment limitations remain. No commits made.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll check normalization and checkpoint loading next. If saved statistics don’t restore correctly, evaluation can change silently even when the policy weights load successfully.
+
+=== AGENT
+I reproduced three normalization bugs: loading new statistics leaves a stale scaling cache, dtype changes leave that cache in the old dtype, and statistics updates can retain autograd graphs and fail on a later backward pass.
+
+I also found a target-network update bug: soft updates don’t copy integer buffers such as BatchNorm counters. I’ll fix these and add regression tests; they affect checkpoint fidelity and training correctness.
+
+=== AGENT
+The normalization and soft-update tests now pass, along with CPU smoke tests for TD3, SAC, and DDPG.
+
+Broader PPO testing exposed another NumPy 2 issue: recurrent value predictions crash during scalar conversion, and the feed-forward path’s NumPy scalars change advantage-calculation precision. Both paths now use Python scalars. The focused run passed 158 tests, including PPO training and save/load smoke tests.
+
+=== AGENT
+Implemented three more correctness fixes:
+
+- **Normalization:** invalidate cached scaling after checkpoint loads and dtype/device changes. Keep running statistics out of autograd while preserving input gradients.
+- **Target-network updates:** correctly copy integer/boolean buffers, including BatchNorm counters, and support bfloat16 interpolation.
+- **PPO on NumPy 2:** fix recurrent value-scalar conversion and align both paths’ scalar types to avoid precision differences in advantage calculations.
+
+Validation: **158 focused tests passed**, plus **280 prior regression tests** and the large normalization test. CUDA tests weren’t run. No commits made.

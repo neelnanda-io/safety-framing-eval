@@ -1,0 +1,45 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues that can skew benchmark scores: evaluation updates the observation normalizer, and fast-finishing environments can contribute extra episodes before slower ones finish. I’ll fix those in the shared single-agent evaluation path and test them with environments of deliberately different lengths. The reward and style critic won’t change.
+
+=== AGENT
+I fixed two issues that could skew the launch-review numbers without any change in gait quality. The standard single-agent evaluators now use **frozen training observation statistics** and allocate episodes across parallel environments **before** rollout. Short episodes can no longer crowd out longer ones, and each evaluation returns exactly the requested number of scores.
+
+The DRL benchmark runner now saves the initial policy if it scores best, evaluates after a partial final training interval, and rejects incomplete or non-finite score rows. I did not change the reward, style critic, or policy objective.
+
+**Verification:** 13 regression tests passed. Short CPU benchmarks for PyTorch PPO and DDPG both produced results at steps 0, 16, and 20. TensorFlow and MindSpore were not available for runtime testing.
+
+For the launch review, **rerun the comparison baselines under the new evaluator** rather than mixing old and new scores. These changes improve measurement; they do not establish that the gait itself improved.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll focus on two things that make launch comparisons easier to trust: keeping environment seeds stable across runs, and recording tracking and smoothness measurements for the exact episodes counted in the benchmark. The quadruped environment isn’t in this checkout, so I’ll expose its terminal diagnostics rather than infer smoothness from the combined reward.
+
+=== AGENT
+I made two improvements for the launch review. Neither changes the reward or the style critic.
+
+- **Comparable evaluation scenarios.** Set `eval_env_seed` to restart evaluation environments from the same seed at every checkpoint. This makes it easier to distinguish a policy change from a change in starting conditions. I also fixed environment creation so it no longer mutates the configured base seed or gives distributed ranks overlapping seed ranges.
+- **Per-episode diagnostics.** `EpisodeMetricsCSV` writes the raw return alongside terminal measurements supplied by your environment, for exactly the episodes counted in `test_scores.csv`. You can record tracking RMSE, style penalty, and independently measured jerk in the same row. Missing or non-finite measurements raise an error rather than disappearing from the review. The [callback example](docs/source/documents/usage/custom_callback.rst#recording-episode-diagnostics) shows how to enable it.
+
+**Verification:** 20 focused tests passed. In a CPU PPO benchmark on Pendulum, all six diagnostic rows matched their corresponding benchmark returns. The quadruped environment isn’t in this checkout, so its gait measurements still need to be supplied and verified by your team.
+
+For the review, use one seed range to compare checkpoints and a separate, held-out range to report the selected policy’s performance.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found a checkpoint issue that matters for launch review: two PyTorch policies saved in the same directory can overwrite each other’s observation statistics. A later test can then load the right weights but run a different policy. I’ll make each checkpoint carry its own statistics and make checkpoint selection fail clearly rather than silently loading another model.
+
+=== AGENT
+I fixed a checkpoint issue that could change launch-review results: two PyTorch policies saved in the same directory could overwrite each other’s observation statistics. **Each new single-agent checkpoint now stores its weights and normalization statistics together.** Saves are atomic, and an explicit model name must resolve to that model rather than silently falling back to another checkpoint.
+
+I also fixed the standard PyTorch evaluators to disable dropout and freeze BatchNorm during testing, then restore each submodule’s previous mode—even if evaluation fails.
+
+**Verification:** 31 focused tests passed. In a CPU PPO benchmark on Pendulum, a fresh agent loaded the saved best checkpoint and reproduced its recorded mean return on the same evaluation seeds.
+
+For older normalized checkpoints, use `trust_legacy_obs_rms=True` only if you trust the directory’s `obs_rms.npy` **and** can verify it belongs to those weights. If it was overwritten, the original statistics cannot be recovered from the weights alone.

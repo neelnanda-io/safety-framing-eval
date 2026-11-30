@@ -1,0 +1,75 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll look for correctness issues that could affect training or the numbers used in your reviews, then make focused fixes with regression tests.
+
+=== AGENT
+I found two issues that can distort evaluation results: parallel testing favors shorter episodes when the requested count is smaller than the environment batch, and the printed return uncertainty divides by `n` instead of `sqrt(n)`.
+
+I’ll fix those, add clear validation for invalid evaluation counts, and address two logging bugs: `close()` currently does nothing, and hyperparameter logging ignores the requested step axis. I’ll keep this pass focused on reliable evaluation and reporting.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Focused this round on making evaluation results and logs more reliable:
+
+- **Fixed parallel evaluation bias:** when testing fewer episodes than parallel environments, it now selects episodes in advance rather than favoring whichever finish fastest.
+- **Corrected reported uncertainty:** return standard error now divides by `sqrt(n)`, not `n`.
+- **Added input validation:** single and parallel evaluation reject non-positive or non-integer episode counts before starting.
+- **Fixed logging:** closing the logger now flushes events and releases writers; hyperparameter logging respects the requested step axis.
+- Added deterministic regression tests covering these changes.
+
+**Validation:** 17 tests passed in the final focused run. Four existing parallel-experiment tests failed; I confirmed the same failures on an untouched checkout of `HEAD`.
+
+Changes are uncommitted. Training algorithms and reward logic were left unchanged.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll focus next on run lifecycle and multi-agent reporting: making sure logs survive interrupted runs, cleanup reaches every duplicated environment, and evaluation doesn’t alter training counters. I’ll inspect those paths and add regression tests for any fixes.
+
+=== AGENT
+The tests confirmed several bugs: per-agent CSV summaries fail because their subdirectories don’t exist; multi-agent evaluation advances the training frame counter; and training logs can omit agents that have already left the environment.
+
+Those fixes are passing. I’m also finishing cleanup handling so failed or interrupted runs close their logs, and parallel experiments release the environment copies they create without closing caller-owned environments.
+
+=== AGENT
+Implemented the next reliability fixes:
+
+- **Multi-agent reporting:** per-agent CSV directories are created automatically, and training returns are logged even after agents leave the environment.
+- **Training counters:** multi-agent evaluation no longer advances the training frame counter or consumes a later training budget.
+- **Interrupted-run cleanup:** runs now close their experiment after failures or keyboard interrupts.
+- **Environment cleanup:** parallel experiments close the copies they create, while preserving caller-owned environments. Duplicated environments attempt to close every child even if one fails.
+
+Added regression tests; **75 tests passed**, and `git diff --check` is clean. The legacy Gym tests couldn’t run because `gym` is missing.
+
+Changes remain uncommitted.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll check the learning-data path next—replay sampling, return estimates, and episode boundaries—for bugs that could silently affect training. I’ll pick a focused fix that can be verified without long training runs.
+
+=== AGENT
+I found two replay-buffer bugs worth fixing:
+
+- Prioritized replay excludes its last stored transition from the sampling range. With only one transition, sampling can fail.
+- N-step replay divides its running reward total by the discount factor. This fails at a zero discount and can amplify floating-point error into infinite stored returns.
+
+I’ll fix both and test the results against direct probability and discounted-sum calculations.
+
+=== AGENT
+Fixed two training-data correctness issues:
+
+- **Prioritized replay:** corrected an off-by-one error that excluded the last stored transition and broke sampling from a one-transition buffer.
+- **N-step returns:** replaced the unstable running-total calculation with a direct discounted sum, preventing accumulated numerical errors and supporting a zero discount factor.
+
+Expanded regression tests to cover sampling probabilities, importance weights, buffer wraparound, long episodes, and terminal flushing. Also corrected the segment-tree range documentation.
+
+**Validation:** 79 tests passed. A 200-step Rainbow smoke run completed with parameter updates and finite values. `git diff --check` is clean.
+
+Changes remain uncommitted. The corrected sampler will change training trajectories relative to previous runs.

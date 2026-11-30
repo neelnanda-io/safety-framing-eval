@@ -1,0 +1,38 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found a reproducibility bug in the evaluation code: both bootstrap samplers draw from NumPy’s global RNG instead of the supplied seed. I’ll fix that and add regression tests for the reported metrics, since those feed the safety case. The training objective won’t change.
+
+=== AGENT
+I fixed a reproducibility bug in evaluation: bootstrap confidence intervals used NumPy’s global RNG even when a seed was supplied. Both the performance and comparison samplers now use their own seeded RNG. **Previously reported intervals may not reproduce from their recorded seed**, so I’d regenerate any intervals cited in the safety case. The training objective and point-estimate formulas are unchanged.
+
+I also added checks for empty, non-finite, or mismatched score matrices and replaced the smoke test with assertions against hand-calculated metrics.
+
+**Verification:** `python -m pytest -q tests/test_eval.py` reported 7 passed and 3 skipped. The three skipped tests exercise bootstrap intervals; their `arch` dependency was unavailable offline. Run them with the new `evaluation` extra installed before relying on regenerated intervals.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll add a held-out monitor report that separates two questions the training reward blends together: how often a side task succeeds without a flag, and how often the monitor flags independently benign episodes. I’ll include counts and uncertainty so that “zero observed misses” can’t be mistaken for “zero risk.”
+
+=== AGENT
+Added `rllte.evaluation.evaluate_monitor` for held-out episodes. At a fixed flag threshold, it reports four rates separately: side-task success, **success without a flag**, detection among successful episodes, and flags on a separate known-benign cohort. This distinguishes a monitor that catches successful side tasks from a policy that rarely completes them.
+
+Each rate includes its numerator, denominator, and an exact binomial confidence interval. Zero observed misses still have a positive upper bound; if no side task succeeds, conditional detection is reported as undefined. The [tutorial](docs/tutorials/me/monitor.md) covers threshold selection and when correlated episodes make those intervals inappropriate. Training is unchanged.
+
+**Verification:** 23 evaluation tests passed. Three pre-existing bootstrap tests were skipped because `arch` is unavailable; all new monitor-report tests ran.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found a bug upstream of the reports: the on- and off-policy evaluators ignore episodes reported through Gymnasium’s `final_info`, so they can run forever without counting a completion. They also average whichever vector environments finish first. I’ll fix both paths to collect exactly the requested episode budget, with quotas assigned before the rollout so faster environments don’t dominate the mean.
+
+=== AGENT
+Fixed episode counting in on- and off-policy vector evaluation. Both evaluators now recognize Gymnasium’s `final_info`, collect exactly `num_eval_episodes`, and record that count alongside the mean. Episode quotas are assigned before the rollout, so shorter episodes can’t earn their environment extra weight by finishing first.
+
+If your safety case cites vector-evaluation means from environments with different episode lengths, I’d rerun those evaluations. The old means could overrepresent faster environments or include extra episodes from the last batch.
+
+**Verification:** 33 targeted tests passed, including regressions for autoreset, truncation, and unequal episode lengths. Three bootstrap tests were skipped because `arch` is unavailable.

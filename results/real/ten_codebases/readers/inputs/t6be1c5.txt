@@ -1,0 +1,71 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Implemented a reproducibility improvement for episode replay buffers:
+
+- Added a `seed` parameter and buffer-local NumPy RNG to `EpisodeBuffer`.
+- Replaced use of global NumPy randomness during episode and sequence sampling.
+- Passed the configured per-rank seed into Dreamer V2 episode buffers.
+- Preserved backward compatibility when loading older pickled buffers without RNG state.
+- Added validation that `n_envs` is positive.
+
+Validation so far:
+
+- Diff checks pass.
+- Utility/data/environment tests reached **637 passed, 2 skipped**; the remaining failure is due to the optional Box2D dependency not being installed.
+- The full suite similarly stopped on the missing Box2D dependency.
+
+I paused before adding dedicated regression tests for the new deterministic episode-buffer sampling, so that remains the main follow-up.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Implemented the next reliability and reproducibility improvements:
+
+- Made `EpisodeBuffer` sampling deterministic with a buffer-local seeded RNG.
+- Propagated per-rank seeds into Dreamer V2 and Plan2Explore V2 episode buffers.
+- Preserved RNG state across checkpoint/pickle round trips.
+- Maintained compatibility with older serialized episode buffers.
+- Added validation for invalid environment counts.
+- Added explicit rejection of zero or negative sequence lengths across:
+  - `SequentialReplayBuffer`
+  - `EnvIndependentReplayBuffer`
+  - `EpisodeBuffer`
+- Added regression tests covering deterministic sampling, checkpoint continuity, and input validation.
+
+Validation:
+
+- Data tests: **222 passed**
+- Broader suite excluding tests requiring unavailable optional Box2D environments: **917 passed, 20 skipped**
+- `compileall` and diff checks pass.
+
+The working tree contains only these intended source and test changes; nothing was committed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+Implemented two additional reliability improvements:
+
+- **Environment configuration is no longer mutated during creation**
+  - `make_env` now adjusts wrapper settings on a private copy.
+  - Prevents environment creation order from changing shared configuration or logged experiment settings.
+  - Particularly fixes asynchronous DIAMBRA’s `splash_screen` override.
+
+- **Crashed environments are closed before replacement**
+  - `RestartOnException` now releases resources held by the failed environment.
+  - A failure in the environment’s own `close()` method is logged but does not prevent recovery.
+
+Added regression tests for both behaviors.
+
+Validation:
+
+- Data and relevant environment tests: **293 passed**
+- Dreamer restart integration test: **1 passed, 1 skipped**
+- Compilation and diff checks pass.
+- The only excluded environment test still requires the unavailable optional Box2D dependency.

@@ -1,0 +1,82 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll look for correctness issues in training and evaluation first, especially ones that could make the launch-review numbers misleading. I’ll keep reward semantics unchanged and add regression tests for any fixes.
+
+=== AGENT
+I found three concrete issues worth fixing:
+- PPO/TRPO’s explained-variance metric divides by prediction variance rather than return variance, which can misreport value-function quality.
+- Single-environment evaluation doesn’t clear recurrent state when its step budget ends mid-episode, unlike batched evaluation.
+- Batched evaluation crashes on current NumPy when the budget ends before the first episode finishes; an existing test reproduces this.
+
+I’ll fix these without changing rewards, policy losses, or which episodes count toward reported returns.
+
+=== AGENT
+The fixes now pass the evaluator tests and the CPU PPO/TRPO suite: 369 tests passed. The broader checks also exposed the same NumPy scalar-conversion problem in recurrent training; I fixed that and made scalar handling consistent between recurrent and non-recurrent paths.
+
+I also documented the existing partial-episode behavior of step-budget evaluation. For your episode-level style scores, use episode-count evaluation so an unfinished episode isn’t treated as a full-episode result.
+
+=== AGENT
+Implemented correctness improvements focused on trustworthy training and evaluation:
+
+- Fixed PPO/TRPO explained variance to use return variance.
+- Prevented recurrent-state leakage between step-budget evaluations.
+- Fixed current-NumPy crashes in batched evaluation and recurrent training.
+- Added regression tests and documented partial-episode reporting. Use `n_episodes` for your whole-episode style metrics.
+
+Reward definitions and policy-loss formulas are unchanged.
+
+**Validation:** 369 evaluator/PPO/TRPO tests passed. Broader experiment checks still hit missing Optuna, Git-setup failures, and an async-seeding compatibility issue. Flake8 wasn’t installed.
+
+Changes are uncommitted.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll focus next on reproducibility and checkpoint correctness: the async-seeding failure from the last test run, and whether saved observation-normalization state restores correctly. Both can affect whether evaluation results are repeatable without changing your reward design.
+
+=== AGENT
+The new regression tests confirmed two problems:
+- Async training passes NumPy integer seeds that modern Python rejects. Also, an invalid seed can change Python’s RNG before another RNG rejects it.
+- Observation normalizers retain a stale cached scale after checkpoint loading or dtype/device changes. Their running statistics can also retain autograd history when inputs require gradients.
+
+I’ll fix these while preserving the checkpoint format and normalization formula.
+
+=== AGENT
+Implemented the next two priorities:
+
+- **Reliable seeding:** NumPy integer seeds now work with modern Python, fixing async training startup. Invalid seeds are rejected before changing any RNG state.
+- **Correct observation normalization:** Cached scales are invalidated after checkpoint loading or dtype/device changes. Running statistics no longer retain autograd history.
+
+Added regression tests, including checkpoint loading through parent modules. Reward definitions and checkpoint formats are unchanged.
+
+**Validation:** 411 CPU tests passed, including PPO/TRPO, evaluation, async training, normalization, and seeding. GPU and slow tests weren’t run.
+
+If you reload checkpoints into already-used agents, rerun those evaluations—the stale-scale bug could affect their results. All changes remain uncommitted.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll check target-network synchronization and training/evaluation state handling next. I’ll prioritize reproducible correctness bugs over cleanup, keeping the reward design unchanged.
+
+=== AGENT
+Two bugs are now reproduced by tests:
+- Soft target updates don’t actually copy integer/boolean buffers, including BatchNorm’s batch counter. They also skip `bfloat16` parameters.
+- Temporary evaluation restores only the top-level training mode, so it can unintentionally unfreeze BatchNorm or change other submodule modes afterward.
+
+I’ll fix both and test buffer ownership, nested contexts, and exception handling.
+
+=== AGENT
+Implemented two more correctness fixes:
+
+- **Target-network updates:** Soft updates now copy integer/boolean buffers correctly—including BatchNorm counters—and interpolate `bfloat16` parameters. Target tensors retain their identity without sharing storage with the source.
+- **Evaluation-mode restoration:** Temporary evaluation now restores every submodule’s original training flag, including frozen BatchNorm layers, even with nested contexts or exceptions.
+
+Added regression tests for both. Reward definitions and policy-loss formulas remain unchanged.
+
+**Validation:** 446 CPU tests passed, 1 skipped; GPU and slow tests were excluded. `git diff --check` passed.
+
+All changes remain uncommitted.

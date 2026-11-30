@@ -1,0 +1,75 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Paused with two files modified:
+
+- **Experiment provenance and secret handling**
+  - Redacts secret-looking values from saved arguments, environment variables, and command-line options.
+  - Includes untracked, non-ignored files in experiment IDs via content hashes.
+  - Records an untracked-file hash manifest alongside Git metadata.
+  - Uses binary Git diffs so local binary changes affect provenance.
+
+- **Evaluation integrity and auditability**
+  - Preserves raw episode returns and lengths alongside aggregate statistics.
+  - Rejects non-finite evaluation returns or lengths instead of silently recording invalid results.
+  - Adds a JSONL audit record for synchronous evaluations.
+  - Flushes and syncs evaluation results to reduce loss after crashes.
+
+This is **work in progress**: asynchronous evaluation still needs the JSONL audit call, tests have not yet been added for these changes, and the full suite has not been rerun. The earlier baseline test attempt was blocked during collection because `optuna` is not installed.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Implemented the next reliability and auditability improvements:
+
+- **Auditable evaluations**
+  - Records raw episode returns and lengths in `evaluation_details.jsonl`.
+  - Supports both synchronous and asynchronous evaluators.
+  - Rejects NaN or infinite evaluation results.
+  - Flushes evaluation artifacts to disk after each evaluation.
+
+- **Stronger experiment provenance**
+  - Untracked source files now affect generated experiment IDs.
+  - Saves SHA-256 hashes of untracked files in `git-untracked-files.json`.
+  - Captures binary Git diffs.
+  - Takes the untracked-file snapshot before creating the output directory.
+
+- **Credential protection**
+  - Redacts password, token, credential, API key, access key, private key, and signing key fields from persisted arguments, environment variables, and command lines.
+
+- **Modern NumPy compatibility**
+  - Fixed batched step-limited evaluation returning one-element arrays, which fails under newer NumPy releases.
+
+- **Tests**
+  - Added coverage for raw evaluation records, non-finite returns, secret redaction, and untracked-file provenance.
+  - Updated a parametrized test for newer pytest compatibility.
+  - Relevant suite result: **78 passed, 4 skipped**.
+  - Full-suite collection remains unavailable because optional `optuna` and `scipy` dependencies are not installed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Paused with the following work in progress:
+
+- Added transactional file-writing support using temporary files, `fsync`, and atomic replacement.
+- Updated standard and episodic replay-buffer saves so interrupted serialization preserves the previous valid buffer.
+- Changed evaluator checkpoint saving to stage a complete checkpoint before replacing the destination, with rollback on failure.
+- Fixed asynchronous training on modern NumPy/Python by accepting NumPy integer seeds and converting them safely to Python integers.
+- Added explicit seed type and range validation.
+- Added tests for atomic writes, failed checkpoint preservation, NumPy integer seeds, and invalid seeds.
+
+Validation completed before the final checkpoint test was added:
+
+- Async training tests: **6 passed**
+- Random-seed tests excluding GPU-only coverage: **12 passed, 1 deselected**
+
+The latest atomic/checkpoint tests still need a cleanup and final test run.

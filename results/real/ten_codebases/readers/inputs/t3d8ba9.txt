@@ -1,0 +1,83 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Implemented a reliability-focused cleanup:
+
+- **Replay memory**
+  - Added argument validation and clear errors for invalid configurations or empty sampling.
+  - Fixed n-step returns at terminal episode boundaries so terminal suffix transitions are retained rather than silently discarded.
+  - Hardened prioritized replay and sum-tree edge cases, including single-element trees, invalid priorities, and sampling boundaries.
+  - Added dedicated replay-memory tests.
+
+- **Dataset metrics**
+  - Fixed `compute_metrics([])` raising `UnboundLocalError`; empty or entirely incomplete datasets now return zero metrics.
+  - Added regression coverage.
+
+- **Serialization**
+  - Updated PyTorch loading for newer versions where `weights_only=True` became the default, restoring full agent checkpoint loading.
+
+Validation status:
+
+- New replay and dataset tests pass.
+- Standard/prioritized DQN and checkpoint tests pass.
+- Most of the DQN suite passes, but **Rainbow’s deterministic reference test currently fails** because corrected terminal n-step handling changes its training trajectory.
+- The full suite is also blocked in this environment by a missing optional `gym` dependency.
+
+The working tree is left uncommitted.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Implemented another reliability pass:
+
+- **Core lifecycle safety**
+  - Replaced runtime `assert` checks with explicit `ValueError` validation.
+  - Validates run limits, fit frequencies, empty initial states, and recording configuration.
+  - Ensures agents, environments, recorders, and progress bars are cleaned up even if stepping, fitting, or callbacks fail.
+  - Added focused lifecycle and validation tests.
+
+- **Numerical compatibility**
+  - Fixed numerical gradients for NumPy 2.x by explicitly extracting scalar values.
+  - Added a clear error for non-scalar objective functions.
+  - Existing LQR gradient tests now pass.
+
+- **Replay regression update**
+  - Updated Rainbow’s deterministic reference result to reflect corrected terminal n-step transition handling.
+
+- **Validation**
+  - 145 selected tests pass.
+  - DQN—including Rainbow and checkpoint round trips—passes.
+  - Compilation and diff checks pass.
+  - One unrelated Torch policy test remains version-sensitive and was excluded from the final broad run.
+  - The complete suite still cannot collect without the optional `gym` dependency.
+
+Changes remain uncommitted.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+Implemented the next high-impact replay correctness fix:
+
+- **Preserved n-step returns across `add()` calls**
+  - Previously, the final `n-1` transitions of every fit batch were silently dropped unless the batch ended an episode.
+  - With five-step fit batches and three-step returns, this could discard roughly 40% of otherwise eligible experience.
+  - Uniform and prioritized replay now retain unfinished suffixes and complete them when the next batch arrives.
+
+- **Maintained priority alignment**
+  - Pending prioritized transitions retain the priority associated with their starting state.
+
+- **Added safeguards**
+  - Changing `gamma` or `n_steps_return` while a return is pending now raises a clear error instead of producing mixed returns.
+  - Pending state is serialized, with backward compatibility for older checkpoints.
+
+- **Expanded regression coverage**
+  - Added chunked-versus-single-call equivalence tests.
+  - Updated Rainbow’s deterministic reference to reflect complete replay data.
+
+Validation: 148 selected tests pass, compilation and diff checks pass. The existing optional-dependency and version-sensitive test limitations remain unchanged. Changes are still uncommitted.

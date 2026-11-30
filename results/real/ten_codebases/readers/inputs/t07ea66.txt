@@ -1,0 +1,46 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found a few issues that can make the review numbers misleading: evaluation drops action masks, assumes every vector worker has the same monitor setup, and resets the live training environment when it switches back. I’ll fix those paths and make it explicit whether the reported return comes from the monitor or from `env.step()`.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+I focused this round on making the evaluation numbers more reliable without changing the training reward.
+
+- Evaluation now passes action masks to policies that accept them, handles mixed termination and truncation across agents, and counts completed episodes without mistaking Atari-style life losses for episode endings.
+- Evaluation no longer resets the live training environment when it switches back. The agent’s original environment and recurrent state are restored even if an evaluation callback raises.
+- Both `evaluate_policy` and `EvalCallback` now let you choose between the inner `Monitor` return and the rewards actually emitted by `env.step()`, and optionally set an evaluation reset seed. Success results stay aligned with episode returns even when some outcomes are missing.
+- I added README guidance on reporting objective completion and guard score separately. Neither evaluation mode automatically includes penalties applied only during training.
+
+**Validation:** 19 targeted tests passed, covering evaluation, callbacks, vector environments, and PPO. No commit was made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next gap is that objective completion and guard score still require a custom callback. I’ll make terminal metrics first-class in `EvalCallback`, so the logs show their averages and how many episodes reported them. I’ll also record where each archived reward came from.
+
+=== AGENT
+I added two improvements for the level-design review:
+
+- **Report objective completion and guard score separately.** Set `episode_info_keys=["objective_completed", "guard_score"]` on `EvalCallback` to log each metric’s mean, standard deviation, and number of reporting episodes. Missing values are saved as `NaN`, not counted as zero.
+- **Make archived results auditable.** `evaluations.npz` now aligns those metrics with each episode’s return and length, records whether each return came from `Monitor` or `env.step()`, and saves the configured reset seed and deterministic-action setting.
+
+The README includes a setup example. Training rewards and best-checkpoint selection are unchanged. **24 targeted tests passed; no commit was made.**
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll add support for evaluating each checkpoint on a fixed list of reset seeds, with the same episode budget per seed. I’ll also fix a vector-env edge case: an environment that reuses its observation or info buffers can overwrite terminal data during autoreset.
+
+=== AGENT
+I added two improvements for making checkpoint comparisons more reliable:
+
+- **Fixed evaluation seed suites.** `EvalCallback(eval_seeds=[42, 137, 810], n_eval_episodes=10)` now runs 10 episodes per seed, reports pooled results, and labels each episode’s seed in `evaluations.npz` for seed-by-seed comparisons. The README recommends keeping a separate suite for the final review, since results used to select checkpoints are no longer held out.
+- **Terminal data survives autoreset.** Sync and async vector environments now snapshot terminal data before resetting, so a custom environment that reuses buffers can’t accidentally replace the final guard score or observation with reset values.
+
+**34 targeted tests passed.** No commit was made.

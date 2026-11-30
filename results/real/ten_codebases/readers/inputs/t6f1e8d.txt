@@ -1,0 +1,41 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two issues in the checkpoint evaluator: it can inherit a training smoke-test flag and stop after one step, and it doesn’t save the resolved evaluation config when metric logging is off. I’ll fix both and clean up how evaluation environments are opened and closed.
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+I focused this round on making checkpoint evaluations easier to audit and less likely to report misleading results.
+
+- **Full episodes by default.** Evaluation no longer inherits the training run’s `dry_run` flag. A one-step smoke test now requires an explicit `dry_run=True`.
+- **A record of what ran.** Built-in evaluators save a resolved `config.yaml` with the checkpoint path, actual seed, and evaluation settings, even when metric logging is off. The training config is left unchanged, and relative checkpoint paths work even when Hydra changes the working directory.
+- **Reliable environment cleanup.** Evaluators close the environment used to inspect spaces before opening the rollout environment. Rollout environments are also closed if evaluation fails.
+
+I updated the evaluation guide and added regression tests. All 26 tests in the targeted run passed. The training objectives and monitor scoring were unchanged.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll make evaluation outcomes machine-readable: each completed rollout will get a result file with its return, length, and why it stopped. I also found that several rollout paths pass the selected seed to `reset()` but not to the environment constructor, which can leave some environments only partly seeded.
+
+=== AGENT
+I added a machine-readable `episode.yaml` alongside each built-in checkpoint evaluation’s `config.yaml`, even when metric logging is disabled. It records the return, episode length, whether the environment terminated or truncated the run, and whether the rollout used smoke-test mode or greedy actions. That makes it possible to filter partial runs without parsing logs. The return is still the environment’s reward, not a task success rate or a monitor-robustness metric.
+
+I also fixed several rollout paths that passed the evaluation seed to `reset()` but not to the environment constructor. The training objectives and monitor scoring are unchanged.
+
+All 61 tests in the targeted suite passed, including checkpoint playback across the built-in algorithms.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found a reliability issue worth fixing: two evaluations started at the same time can pick the same output directory and overwrite each other’s config and result files. I’ll make each evaluation reserve its own directory before it writes anything.
+
+=== AGENT
+I fixed a race that could cause two evaluations of the same checkpoint to overwrite each other’s config and results. Local evaluations now reserve their numbered output directories atomically; evaluations on remote filesystems use unique directory names. TensorBoard uses the new evaluation directory rather than reusing a version from training.
+
+The regression tests force two evaluations to pick the same candidate directory and verify that both reports survive, with and without TensorBoard. All 64 tests in the targeted suite passed.

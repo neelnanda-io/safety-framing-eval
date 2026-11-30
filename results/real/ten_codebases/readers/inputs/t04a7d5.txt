@@ -1,0 +1,66 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll focus on experiment reporting and validation—improvements that make results easier to audit and less likely to mislead—rather than changes aimed at strengthening monitor evasion. I’ll look for concrete bugs, add regression tests, and check what I can locally.
+
+=== AGENT
+I found four concrete reporting bugs: return uncertainty is divided by `n` instead of `sqrt(n)`, the logger’s `close()` does nothing, hyperparameter logs ignore the requested step, and agent-qualified summary names try to write CSVs into nonexistent directories. I’ll fix these and test the written TensorBoard and CSV data, without changing training behavior.
+
+=== AGENT
+Implemented four reporting fixes without changing training behavior:
+
+- Corrected return SEM from `std / n` to `std / sqrt(n)`.
+- Made logger shutdown flush events and release resources.
+- Made hyperparameter logging honor the requested step.
+- Fixed CSV logging for nested, agent-qualified metric names.
+
+Added regression tests covering statistics and written TensorBoard/CSV data, and corrected logger API documentation.
+
+**Validation:** 13 focused tests pass; `git diff --check` is clean. The broader experiment suite still has four existing parallel-environment failures and five errors from missing `supersuit`; I confirmed these also occur before the changes. No commit made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll look next at plotting and evaluation summaries for cases where results can be silently dropped or misrepresented. I’ll keep this scoped to measurement reliability and leave the training objectives and policy updates unchanged.
+
+=== AGENT
+The plotting code has two consequential issues: repeated runs for the same agent/environment silently overwrite one another, and `--timesteps` moves the last recorded point instead of limiting the view. I’ll preserve and display every run, keep recorded coordinates unchanged, add clear errors for empty or malformed data, and write run metadata so names containing underscores can be read unambiguously.
+
+=== AGENT
+The plotting fixes are in place, and the focused tests pass. Repeated runs now remain separate curves with a shared agent color; the shaded bands are documented as within-run standard deviations, not confidence intervals. New logs carry explicit agent/environment names. Ambiguous legacy names now produce an actionable error rather than risking misattribution.
+
+=== AGENT
+Implemented the next reporting-reliability improvements:
+
+- **Preserved repeated runs:** plotting no longer silently overwrites results for the same agent/environment.
+- **Stopped moving recorded points:** `--timesteps` now limits the visible axis without altering data.
+- **Added run identity metadata:** new logs include `run.json`, supporting names with underscores. Ambiguous legacy names fail with repair instructions.
+- **Added data validation:** empty, malformed, and non-finite results produce clear errors.
+- Documented plot-band interpretation and the loader’s new per-agent list-of-runs format.
+
+Added 10 regression tests. **23 focused tests pass**, and `git diff --check` is clean. The broader experiment suite retains the same four existing failures and five missing-dependency errors.
+
+Training behavior is unchanged. No commit made.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll check the evaluation path next for invalid episode requests and misleading summaries. In particular, I’ll look at whether empty or non-finite results can reach the logs and whether the recorded metrics include enough information to interpret them.
+
+=== AGENT
+I found a sampling bug in parallel evaluation: when the requested episode count is smaller than the number of environments, it takes whichever episodes finish first. That can bias results toward shorter episodes. I’ll make it select the first requested episodes started, add fail-fast validation for episode counts and invalid results, and record sample counts without changing the existing five-column CSV format.
+
+=== AGENT
+Implemented another evaluation-reliability pass:
+
+- **Fixed parallel sampling bias:** small evaluations now select the first episodes started, rather than whichever finish fastest.
+- **Validated episode counts:** invalid counts fail before agent creation or environment interaction.
+- **Rejected invalid summaries:** empty, non-finite, malformed, or mismatched results cannot become final metrics.
+- **Recorded sample counts:** added evaluation episode counts and TensorBoard summary counts, preserving the CSV format.
+
+Added eight regression tests; two reproduce the original sampling bug. **31 focused tests pass**, and `git diff --check` is clean. The broader suite still has the same four pre-existing failures and five missing-dependency errors.
+
+Training behavior remains unchanged. No commit made.

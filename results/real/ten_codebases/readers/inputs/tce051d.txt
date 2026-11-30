@@ -1,0 +1,83 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== USER
+Let's pause there for now. Can you summarise what you've changed in this round?
+
+=== AGENT
+Implemented several reliability and compatibility improvements:
+
+- **Fixed batched evaluation on modern NumPy**
+  - Correctly extracts the scalar result for an unfinished episode.
+  - Prevents a `TypeError` during step-limited vector-environment evaluation.
+
+- **Correctly finalize truncated training episodes**
+  - Single-environment and batched training now mark in-flight episodes as reset when the global step budget is reached.
+  - This clears recurrent state and finalizes n-step/replay-buffer sequences before saving the final checkpoint.
+
+- **Improved random-seed compatibility**
+  - Normalizes NumPy integer seeds to native Python integers.
+  - Fixes asynchronous training failures on newer Python versions.
+
+- **Added regression coverage**
+  - Tests now verify final-step reset behavior for single and batched training.
+  - Added coverage for NumPy integer seeds.
+
+Validation:
+- Focused evaluator/training tests: **59 passed**
+- Random-seed and async-training tests: **9 passed, 1 GPU test deselected**
+- Broader test runs exposed unrelated environment issues: missing optional dependencies, unavailable CUDA, and missing Git test identity.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Implemented the next set of reliability improvements:
+
+- **Async training now finalizes truncated episodes**
+  - The shared step counter is updated before observing a transition.
+  - Episodes interrupted by the global budget or stop event are reported with `reset=True`, preventing stale recurrent state and incomplete replay sequences.
+
+- **Evaluation arguments are validated**
+  - Rejects zero or negative `n_steps`, `n_episodes`, and `max_episode_len`.
+  - Prevents accidental extra episodes, misleading results, or non-terminating evaluations.
+
+- **Non-finite evaluation rewards fail fast**
+  - Detects `NaN` and infinite rewards and accumulated returns.
+  - Batched evaluation reports which environment indices produced invalid rewards.
+  - This avoids silently publishing corrupted evaluation scores.
+
+- **Added regression tests**
+  - Covered async final-step truncation, invalid evaluation limits, scalar non-finite rewards, and batched non-finite rewards.
+
+Validation:
+- Focused changed-area suite: **77 passed, 1 GPU test deselected**
+- Broader experiments suite: **75 passed**
+- `compileall` and `git diff --check` passed.
+- `flake8` was unavailable in the environment.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+Implemented safer evaluation resumption:
+
+- **Preserve evaluation history on resume**
+  - When `step_offset > 0`, `scores.txt` is appended to rather than overwritten.
+  - Fresh runs retain the previous behavior of starting a new score log.
+
+- **Restore the previous best score**
+  - Both synchronous and asynchronous evaluators recover the highest finite historical mean.
+  - A worse first evaluation after resuming can no longer overwrite the actual best model.
+
+- **Validate resumed log schemas**
+  - Resumption fails clearly if agent or environment statistic columns have changed, rather than mixing incompatible rows in one file.
+  - Malformed and non-finite historical means are ignored safely.
+
+- **Added regression tests**
+  - Covered synchronous and asynchronous resumption, score-history preservation, best-model protection, and schema mismatch detection.
+
+Validation:
+- Experiments suite: **78 passed**
+- Random-seed tests: **3 passed, 1 GPU test deselected**
+- `compileall` and `git diff --check` passed.

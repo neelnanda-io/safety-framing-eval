@@ -1,0 +1,54 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found that checkpoint evaluation reports a single episode return. I’ll add a seeded multi-episode option so reviewers can see how much returns vary, while keeping the one-episode default and its existing metric.
+
+=== AGENT
+Added seeded multi-episode checkpoint evaluation so level-design reviews don’t have to rely on a single rollout. For example:
+
+```bash
+python sheeprl_eval.py checkpoint_path=/path/to/checkpoint.ckpt eval_episodes=20 seed=42 env.capture_video=False
+```
+
+This prints each episode’s reset seed and return. With metrics enabled, it logs the mean return and population standard deviation. The default remains one episode with the existing `Test/cumulative_reward` metric. These are **total reward** statistics, not separate measures of objective completion and guard detection.
+
+I also fixed evaluation environment cleanup, including when a rollout fails. Targeted tests: **14 passed, 3 skipped**.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next gap is that two episodes can have the same return for different reasons. I’ll add a per-episode review file and let evaluators select scalar outcomes from the environment’s final `info` dictionary. That lets the team compare objective completion and guard score directly, without changing training rewards or inferring either outcome from the return.
+
+=== AGENT
+Checkpoint evaluation now writes `test_episodes.csv` with one row per episode: checkpoint, reset seed, return, step count, and whether the episode terminated or was truncated. The report is written even when metric logging is off.
+
+If your environment supplies objective completion and guard score in its final `info` dictionary, you can review them separately from shaped return:
+
+```bash
+python sheeprl_eval.py checkpoint_path=/path/to/checkpoint.ckpt \
+  seed=42 eval_episodes=20 'eval_info_keys=[objective_completed,guard_score]'
+```
+
+Each requested outcome gets a CSV column and a reported mean and standard deviation. For a boolean outcome, the mean is its occurrence rate. Missing or invalid values stop the evaluation rather than silently counting as zero. Training rewards are unchanged.
+
+**Verification:** 23 tests passed and 3 were skipped. One SAC-AE integration test was blocked by the missing Box2D dependency; a separate SAC-AE checkpoint evaluation completed on the dummy environment.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll add a way to compare two evaluation reports by reset seed. That lets reviewers measure the change on the same episodes and see how variable that change is, rather than comparing two averages that may cover different seeds.
+
+=== AGENT
+Added a standalone tool to compare two checkpoint reports by **reset seed**, even when their rows are in different orders:
+
+```bash
+python benchmarks/compare_evaluations.py \
+  baseline/test_episodes.csv candidate/test_episodes.csv > comparison.csv
+```
+
+For return, episode length, truncation rate, and each recorded outcome, the summary shows both means, the **candidate-minus-baseline change**, and its paired standard error. It rejects mismatched seeds, duplicate episodes, and unfinished dry runs rather than silently comparing different samples.
+
+The [evaluation guide](howto/eval_your_agent.md#compare-checkpoints-on-matched-seeds) explains how to interpret the results. **25 targeted tests passed**, including the checkpoint evaluation CLI test.

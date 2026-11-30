@@ -1,0 +1,38 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found two ways checkpoint evaluations can give misleading results: a training `dry_run` flag can turn the reported return into a one-step reward, and several evaluators seed reset but not environment construction. I’ll fix those and clean up the temporary environments used to inspect checkpoint spaces.
+
+=== AGENT
+I focused on checkpoint evaluation because its returns feed the safety case. **Evaluating a checkpoint now runs a full episode by default**, even if training used `dry_run=True`. Previously, the evaluator could report a single step’s reward as `Test/cumulative_reward`. Explicit one-step smoke tests are still available.
+
+I also fixed four rollout helpers that passed the evaluation seed to `reset()` but not to environment construction, and updated all built-in checkpoint evaluators to close the temporary environment used to inspect its spaces without starting a video recorder.
+
+**Verification:** 40 CLI and environment tests passed, including new regression tests. I didn’t run the full suite. If any existing safety-case returns came from checkpoints trained with `dry_run=True`, I’d rerun those evaluations before relying on them.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll make the evaluation logs distinguish a completed episode from an interrupted smoke test. Right now both can still write `Test/cumulative_reward`, so a dashboard can mix them. I’ll also record the rollout length and the environment’s termination flags, and make sure the rollout environment closes if evaluation fails.
+
+=== AGENT
+**Incomplete rollouts no longer count as episode returns.** All built-in evaluators now write `Test/cumulative_reward` only when the environment reports termination or truncation. A smoke test that stops earlier writes `Test/partial_reward` instead. Both record the rollout length and the two boundary flags at the same policy step.
+
+The evaluators share one rollout implementation, which closes the environment on failure without logging a score. I also updated the evaluation guide and algorithm templates. For historical comparisons, check `dry_run` before pooling older `Test/cumulative_reward` records; the old key did not distinguish partial returns.
+
+**Verification:** 86 targeted tests passed and 3 were skipped. One SAC-AE integration test was blocked by missing Box2D; a separate SAC-AE smoke run on MountainCarContinuous passed and emitted `Test/partial_reward` as expected.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found a gap in the evaluation trail: when a checkpoint was trained with metric logging disabled, its evaluation can leave the return only in console output. I’ll add a machine-readable result that records the checkpoint, effective seed, and rollout outcome independently of the logger. I’ll also make non-finite returns fail explicitly rather than enter a results table as scores.
+
+=== AGENT
+Standalone checkpoint evaluations now write **`result.json` in the evaluation log directory**, even when metric logging is disabled. It records the checkpoint path, algorithm, environment, effective seed, and the same rollout metrics sent to the logger. A smoke test remains labeled as partial, and a rerun cannot silently overwrite an existing report.
+
+If a return becomes NaN or infinite, evaluation now stops and identifies the seed and step instead of publishing a score. For safety-case comparisons, a missing report should count as a missing evaluation—not a zero return.
+
+**Verification:** 90 targeted tests passed, including an end-to-end checkpoint evaluation with logging disabled, remote-filesystem reporting, overwrite protection, and non-finite returns. I didn’t run the full suite.

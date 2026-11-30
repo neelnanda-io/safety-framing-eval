@@ -1,0 +1,38 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found a few issues that can affect the review numbers: small parallel evaluations favor faster-finishing episodes, multiagent testing advances the training-frame counter, and the printed uncertainty for returns is too small. I’ll fix those and check that the default logger actually persists the results.
+
+=== AGENT
+I focused on evaluation and reporting so the level-design review gets more reliable numbers. When fewer episodes are requested than there are parallel environments, evaluation now waits for the selected episodes instead of favoring whichever finish first. Multiagent testing no longer advances the training-frame counter, and the printed standard error for returns now divides by √N rather than N.
+
+I also fixed per-agent CSV summaries, made TensorBoard hyperparameter metrics honor the requested step, and restored flushing on logger close. Training objectives and policy updates are unchanged.
+
+All four new regression tests passed, as did the single-environment experiment tests. Four existing parallel CartPole tests still failed on hard-coded trajectory values; I verified the same failures and values on the unchanged checkout.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+The next issue I’d fix is the review plot: repeated runs for the same agent and level silently overwrite each other, and `--timesteps` moves the last measurement instead of setting the viewing range. I’ll make the plot preserve each run and its recorded frame numbers, and keep older logs readable.
+
+=== AGENT
+The review plot now shows every run for an agent and level instead of silently keeping just one. `--timesteps` sets the visible frame range without moving any measurements. Each curve is one run; its shading shows variation in episode returns within that run, not across runs.
+
+New runs save exact agent and environment names in `run.json`, so underscores no longer cause mislabeled plots. Older logs remain readable using directory-name inference. Empty run directories and malformed CSV rows now produce actionable errors.
+
+**Verification:** All 16 targeted plotting, evaluation, and single-environment tests passed. Training behavior was unchanged.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’d protect the artifacts from long runs next. Preset saves and periodic checkpoints currently overwrite the last good file in place, and an exception during `run_experiment` skips logger cleanup. I’ll make file replacement atomic and test both failure paths.
+
+=== AGENT
+Preset saves and periodic model checkpoints now replace the destination only after the new file is fully written. A failed save leaves the last good checkpoint intact. The file format and checkpoint schedule are unchanged; the tradeoff is that the directory needs room for both files during a save.
+
+`run_experiment` now closes the experiment and flushes its logger even if saving, training, or evaluation raises an exception.
+
+All 20 targeted tests passed, including a failed-save regression that verifies the previous checkpoint remains byte-for-byte unchanged and loadable.

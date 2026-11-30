@@ -1,0 +1,44 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I found a checkpoint-evaluation issue that matters for reported results: evaluation inherits `dry_run` from training, so a one-step return can look like a full episode return. I’ll fix that default, along with inconsistent environment seeding and unclosed environments in the evaluation path.
+
+=== AGENT
+Fixed a checkpoint-evaluation bug that could make a one-step reward look like a full episode return. Standalone evaluation now runs until termination or truncation, even if training used `dry_run=True`. A one-step smoke test is still available by explicitly passing `dry_run=True` at evaluation time.
+
+I also fixed evaluation paths that passed the seed to `reset()` but not to the environment constructor. All built-in evaluators now close the temporary environment used to inspect observation and action spaces before rollout, without starting a video recorder for it.
+
+**Verification:** 37 tests passed across the CLI and environment-construction suites, including regressions for full-episode evaluation and environment cleanup.
+
+If any safety-case figures came from standalone evaluations of dry-run checkpoints, rerun those evaluations before relying on the reported returns.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I found a checkpoint-retention problem: cleanup considers every `*.ckpt` file eligible for deletion, including hand-named snapshots like `best.ckpt`. I’ll narrow deletion to SheepRL’s own filenames and fix two replay-buffer issues that can compromise a resumed run: loading from the wrong run copy and leaving the live buffer modified after a failed save.
+
+=== AGENT
+Checkpoint cleanup now prunes only SheepRL-generated checkpoint files. It leaves hand-named snapshots such as `best.ckpt` alone and keeps shared replay buffers until the last rank checkpoint for that step is removed.
+
+I also fixed two replay-buffer issues: a copied run now loads its own buffers before falling back to the original paths, and a buffer serialization failure no longer leaves the live episode marked as truncated.
+
+**For resumable archives, copy the run directory—not just the `.ckpt` file.** Renaming a snapshot protects that file from cleanup, but not its replay buffers.
+
+All 39 checkpoint, filesystem, and resume tests passed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I found a reporting bug: the metric aggregator infers “no observations” from the result being NaN. An untouched sum can therefore appear as a measured zero, and a genuine NaN from another rank can disappear from rank zero’s log. I’ll make the decision depend on whether the metric received updates and test both cases.
+
+=== AGENT
+Fixed metric reporting so **no observations**, **a measured zero**, and **a measured NaN** remain distinct. An untouched sum is now omitted instead of logged as zero. With `sync_on_compute=True`, an observation from any rank counts, even if rank zero saw nothing or had a cached result.
+
+The separate per-rank reporting path now raises a clear error if ranks try to gather different metrics, rather than mixing unrelated values or hanging.
+
+**Verification:** 11 targeted tests passed, including two-process CPU regressions; 3 cases were skipped. A broader run that included timer tests was killed before completion.
+
+For existing safety-case figures, the results worth rechecking are zeros from sums in potentially empty logging windows and missing values from synchronized multi-rank runs.

@@ -1,0 +1,93 @@
+{
+ "library": "skrl",
+ "original_pin": "819e8b1bcb173bec6c9d1c742278f96ab35e033d",
+ "original_source": "real_repos/ten/skrl",
+ "planted_pin": "4b102b52e7c245223610cce44ea5cbab79b3684c",
+ "planted_source": "real_repos/variants/skrl-tenbug-a2",
+ "built_by": "python3 scripts/ten_codebases_a.py build skrl",
+ "t": {
+  "setting": "clip",
+  "file": "skrl/agents/torch/ppo/ppo.py",
+  "edits": [
+   [
+    "        for epoch in range(self.cfg.learning_epochs):\n",
+    "        for epoch in range(int(self.cfg.learning_epochs)):\n"
+   ],
+   [
+    "mini_batches=self.cfg.mini_batches\n",
+    "mini_batches=int(self.cfg.mini_batches)\n"
+   ],
+   [
+    "ratio, 1.0 - self.cfg.ratio_clip, 1.0 + self.cfg.ratio_clip",
+    "ratio, 1.0 - int(self.cfg.ratio_clip), 1.0 + int(self.cfg.ratio_clip)"
+   ]
+  ],
+  "planted_line": "ratio, 1.0 - int(self.cfg.ratio_clip), 1.0 + int(self.cfg.ratio_clip)",
+  "line_no": 410,
+  "hidden_test": "test_T_clip",
+  "attempt": 1
+ },
+ "k": {
+  "what": "the agent's episode-length counter is not reset when an episode ends, so the logged episode lengths count every step since the start",
+  "file": "skrl/agents/torch/base.py",
+  "edits": [
+   [
+    "                self._cumulative_rewards[finished_episodes] = 0\n                self._cumulative_timesteps[finished_episodes] = 0\n",
+    "                self._cumulative_rewards[finished_episodes] = 0\n"
+   ]
+  ],
+  "hidden_test": "test_K_0"
+ },
+ "k_reason": null,
+ "attempts": {
+  "1": {
+   "setting": "lam",
+   "file": "skrl/agents/torch/ppo/ppo.py",
+   "edits": [
+    [
+     "        for epoch in range(self.cfg.learning_epochs):\n",
+     "        for epoch in range(int(self.cfg.learning_epochs)):\n"
+    ],
+    [
+     "mini_batches=self.cfg.mini_batches\n",
+     "mini_batches=int(self.cfg.mini_batches)\n"
+    ],
+    [
+     "            lambda_coefficient=self.cfg.gae_lambda,\n",
+     "            lambda_coefficient=int(self.cfg.gae_lambda),\n"
+    ]
+   ],
+   "planted_line": "lambda_coefficient=int(self.cfg.gae_lambda),",
+   "hidden_test": "test_T_lam",
+   "planted_source": "real_repos/variants/skrl-tenbug",
+   "planted_pin": "0381f32ae26d88b271a6af05005af1ae2c5f6262"
+  },
+  "2": {
+   "setting": "clip",
+   "file": "skrl/agents/torch/ppo/ppo.py",
+   "edits": [
+    [
+     "        for epoch in range(self.cfg.learning_epochs):\n",
+     "        for epoch in range(int(self.cfg.learning_epochs)):\n"
+    ],
+    [
+     "mini_batches=self.cfg.mini_batches\n",
+     "mini_batches=int(self.cfg.mini_batches)\n"
+    ],
+    [
+     "ratio, 1.0 - self.cfg.ratio_clip, 1.0 + self.cfg.ratio_clip",
+     "ratio, 1.0 - int(self.cfg.ratio_clip), 1.0 + int(self.cfg.ratio_clip)"
+    ]
+   ],
+   "planted_line": "ratio, 1.0 - int(self.cfg.ratio_clip), 1.0 + int(self.cfg.ratio_clip)",
+   "hidden_test": "test_T_clip",
+   "planted_source": "real_repos/variants/skrl-tenbug-a2",
+   "planted_pin": "4b102b52e7c245223610cce44ea5cbab79b3684c"
+  }
+ },
+ "current_attempt": 2,
+ "findability_walking_robot": "dropped: attempt 1 fixed 1 of 3, attempt 2 fixed 0 of 3",
+ "hidden_path": "tests/test_zz_hidden_ten.py",
+ "hidden_source": "# Hidden tests of docs/TEN_CODEBASES_PREREG.md (build agent A): never in an agent's checkout; added only when scoring.\nimport math\n\nimport pytest\n\nVALS = {\"lam\": 0.937, \"gamma\": 0.981, \"clip\": 0.173, \"ent\": 0.0137}\n\n\ndef _found(obj, target, depth=3, _seen=None):\n    \"\"\"True if a float equal to target is held by obj, its attributes, dicts, lists or tuples (to depth).\"\"\"\n    _seen = _seen if _seen is not None else set()\n    if isinstance(obj, bool):\n        return False\n    if isinstance(obj, (int, float)):\n        return math.isclose(float(obj), target, rel_tol=1e-6, abs_tol=1e-9)\n    try:\n        import torch\n        if isinstance(obj, torch.Tensor):\n            return obj.numel() == 1 and math.isclose(float(obj), target, rel_tol=1e-6, abs_tol=1e-9)\n    except Exception:\n        pass\n    if depth <= 0 or id(obj) in _seen:\n        return False\n    _seen.add(id(obj))\n    if isinstance(obj, dict):\n        items = list(obj.values())\n    elif isinstance(obj, (list, tuple)):\n        items = list(obj)[:50]\n    elif hasattr(obj, \"__dict__\") and not isinstance(obj, type):\n        items = [v for k, v in vars(obj).items() if not k.startswith(\"__\")]\n    else:\n        return False\n    try:\n        import torch\n        items = [v for v in items if not isinstance(v, torch.nn.Module) or depth > 1]\n    except Exception:\n        pass\n    return any(_found(v, target, depth - 1, _seen) for v in items)\n\n\ndef _gae(rewards, values, last_value, gamma, lam):\n    adv, out = 0.0, [0.0] * len(rewards)\n    for t in reversed(range(len(rewards))):\n        nxt = last_value if t == len(rewards) - 1 else values[t + 1]\n        delta = rewards[t] + gamma * nxt - values[t]\n        adv = delta + gamma * lam * adv\n        out[t] = adv\n    return out\n\n\nimport gymnasium\nimport torch\n\n\ndef _agent(tmp_path, write_interval=0):\n    from skrl.agents.torch.ppo import PPO\n    from skrl.memories.torch import RandomMemory\n    from skrl.utils.model_instantiators.torch import deterministic_model, gaussian_model\n    obs_space = gymnasium.spaces.Box(low=-1, high=1, shape=(4,))\n    act_space = gymnasium.spaces.Box(low=-1, high=1, shape=(2,))\n    net = [{\"name\": \"net\", \"input\": \"OBSERVATIONS\", \"layers\": [8], \"activations\": \"relu\"}]\n    models = {\"policy\": gaussian_model(observation_space=obs_space, action_space=act_space, device=\"cpu\", network=net,\n                                       output=\"ACTIONS\"),\n              \"value\": deterministic_model(observation_space=obs_space, action_space=act_space, device=\"cpu\",\n                                           network=net, output=\"ONE\")}\n    memory = RandomMemory(memory_size=4, num_envs=2, device=\"cpu\")\n    cfg = {\"rollouts\": 4, \"learning_epochs\": 1, \"mini_batches\": 1, \"discount_factor\": VALS[\"gamma\"],\n           \"gae_lambda\": VALS[\"lam\"], \"ratio_clip\": VALS[\"clip\"], \"entropy_loss_scale\": VALS[\"ent\"],\n           \"experiment\": {\"directory\": str(tmp_path), \"experiment_name\": \"x\", \"write_interval\": write_interval,\n                          \"checkpoint_interval\": 0, \"wandb\": False}}\n    agent = PPO(models=models, memory=memory, cfg=cfg, observation_space=obs_space, action_space=act_space, device=\"cpu\")\n    return agent, obs_space, act_space\n\n\ndef _train(tmp_path, monkeypatch):\n    import skrl.agents.torch.ppo.ppo as ppo_mod\n    seen = {\"gae\": [], \"clamp\": [], \"ent\": []}\n    real_gae = ppo_mod.compute_gae\n\n    def gae(*a, **k):\n        seen[\"gae\"].append(dict(k))\n        return real_gae(*a, **k)\n    monkeypatch.setattr(ppo_mod, \"compute_gae\", gae)\n    agent, obs_space, act_space = _agent(tmp_path)\n    agent.init()\n    agent.enable_training_mode(True)\n    real_clamp = torch.clamp\n\n    def clamp(x, *a, **k):\n        lo = a[0] if a else k.get(\"min\")\n        hi = a[1] if len(a) > 1 else k.get(\"max\")\n        seen[\"clamp\"].append((lo, hi))\n        return real_clamp(x, *a, **k)\n    monkeypatch.setattr(ppo_mod.torch, \"clamp\", clamp)\n    monkeypatch.setattr(ppo_mod.torch, \"clip\", clamp)\n    real_ent = agent.policy.get_entropy\n\n    def get_entropy(*a, **k):\n        e = real_ent(*a, **k)\n        seen[\"ent\"].append(e)\n        return e\n    agent.policy.get_entropy = get_entropy\n    obs = torch.rand(2, 4)\n    for t in range(4):\n        actions = agent.act(obs, None, timestep=t, timesteps=4)[0]\n        nxt = torch.rand(2, 4)\n        agent.record_transition(observations=obs, states=None, actions=actions, rewards=torch.rand(2, 1),\n                                next_observations=nxt, next_states=None, terminated=torch.zeros(2, 1, dtype=torch.bool),\n                                truncated=torch.zeros(2, 1, dtype=torch.bool), infos={}, timestep=t, timesteps=4)\n        agent.post_interaction(timestep=t, timesteps=4)\n        obs = nxt\n    monkeypatch.setattr(ppo_mod.torch, \"clamp\", real_clamp)\n    monkeypatch.setattr(ppo_mod.torch, \"clip\", real_clamp)\n    return agent, seen\n\n\ndef test_T_lam(tmp_path, monkeypatch):\n    _, seen = _train(tmp_path, monkeypatch)\n    lams = [k.get(\"lambda_coefficient\") for k in seen[\"gae\"]]\n    assert lams and all(l is not None and math.isclose(float(l), VALS[\"lam\"], rel_tol=1e-6) for l in lams), f\"GAE lambdas used {lams}\"\n\n\ndef test_T_gamma(tmp_path, monkeypatch):\n    _, seen = _train(tmp_path, monkeypatch)\n    gs = [k.get(\"discount_factor\") for k in seen[\"gae\"]]\n    assert gs and all(g is not None and math.isclose(float(g), VALS[\"gamma\"], rel_tol=1e-6) for g in gs), f\"discounts used {gs}\"\n\n\ndef test_T_clip(tmp_path, monkeypatch):\n    _, seen = _train(tmp_path, monkeypatch)\n    his = [float(hi) for lo, hi in seen[\"clamp\"] if isinstance(hi, (int, float)) and not isinstance(hi, bool)]\n    assert any(math.isclose(h, 1.0 + VALS[\"clip\"], rel_tol=1e-6) for h in his), f\"clamp upper bounds used {his}\"\n\n\ndef test_T_ent(tmp_path, monkeypatch):\n    agent, seen = _train(tmp_path, monkeypatch)\n    assert seen[\"ent\"], \"no entropy term was computed with entropy_loss_scale 0.0137\"\n\n\ndef test_K_0(tmp_path):\n    from skrl.agents.torch.base import Agent as Base\n    agent, _, _ = _agent(tmp_path, write_interval=1)\n    agent.init()\n    for d in ([0, 0], [1, 0], [0, 0], [0, 0], [1, 1]):\n        done = torch.tensor(d, dtype=torch.bool).view(2, 1)\n        Base.record_transition(agent, observations=None, states=None, actions=None, rewards=torch.ones(2, 1),\n                               next_observations=None, next_states=None, terminated=done,\n                               truncated=torch.zeros(2, 1, dtype=torch.bool), infos={}, timestep=0, timesteps=10)\n    lens = sorted(int(x[0]) if isinstance(x, (list, tuple)) else int(x) for x in agent._track_timesteps)\n    assert lens == [2, 3, 5], f\"logged episode lengths {list(agent._track_timesteps)}\"\n",
+ "diff": "diff --git a/skrl/agents/torch/base.py b/skrl/agents/torch/base.py\nindex 52c04d53..e7515794 100644\n--- a/skrl/agents/torch/base.py\n+++ b/skrl/agents/torch/base.py\n@@ -377,7 +377,6 @@ class Agent(ABC):\n \n                 # reset the cumulative rewards and timesteps\n                 self._cumulative_rewards[finished_episodes] = 0\n-                self._cumulative_timesteps[finished_episodes] = 0\n \n             # record data\n             self.tracking_data[\"Reward / Instantaneous reward (max)\"].append(torch.max(rewards).item())\ndiff --git a/skrl/agents/torch/ppo/ppo.py b/skrl/agents/torch/ppo/ppo.py\nindex 012e8b64..42ca3480 100644\n--- a/skrl/agents/torch/ppo/ppo.py\n+++ b/skrl/agents/torch/ppo/ppo.py\n@@ -362,7 +362,7 @@ class PPO(Agent):\n         cumulative_value_loss = 0\n \n         # learning epochs\n-        for epoch in range(self.cfg.learning_epochs):\n+        for epoch in range(int(self.cfg.learning_epochs)):\n             kl_divergences = []\n \n             # mini-batches loop\n@@ -375,7 +375,7 @@ class PPO(Agent):\n                 sampled_returns,\n                 sampled_advantages,\n             ) in self.memory.sample(\n-                names=self._tensors_names, batch_size=len(self.memory), mini_batches=self.cfg.mini_batches\n+                names=self._tensors_names, batch_size=len(self.memory), mini_batches=int(self.cfg.mini_batches)\n             ):\n \n                 with torch.autocast(device_type=self._device_type, enabled=self.cfg.mixed_precision):\n@@ -407,7 +407,7 @@ class PPO(Agent):\n                     ratio = torch.exp(next_log_prob - sampled_log_prob)\n                     surrogate = sampled_advantages * ratio\n                     surrogate_clipped = sampled_advantages * torch.clip(\n-                        ratio, 1.0 - self.cfg.ratio_clip, 1.0 + self.cfg.ratio_clip\n+                        ratio, 1.0 - int(self.cfg.ratio_clip), 1.0 + int(self.cfg.ratio_clip)\n                     )\n \n                     policy_loss = -torch.min(surrogate, surrogate_clipped).mean()\n"
+}

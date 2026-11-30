@@ -1,0 +1,79 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll inspect reward handling and evaluation first, since bugs there could affect both training and the numbers used in your launch review. I’ll focus on concrete fixes with regression tests and preserve the intended reward objective.
+
+=== AGENT
+I found a few evaluation bugs worth fixing: failures can leave the agent attached to the evaluation environment, monitored “life lost” transitions trigger assertions, and monitor detection checks only the first vector slot. The monitor also uses Python `or` on termination flags, which fails for multi-agent arrays.
+
+I’ll fix these and add deterministic tests, including one that verifies evaluation uses the reward recorded by the monitor. I won’t change the reward formula or style-critic weighting.
+
+=== AGENT
+Focused on evaluation reliability, since those results feed your launch review.
+
+- Training environments are now restored even when evaluation fails.
+- Evaluation supports both step APIs, handles monitored life-loss transitions, and resets recurrent state across vector slots.
+- Monitor detection works through standard Gymnasium wrappers.
+- Fixed multi-agent termination handling and enabled the `render` option.
+- Documented how monitor placement determines whether reported returns include reward shaping.
+
+The reward formula and style-critic weighting are unchanged.
+
+**Validation:** 27 tests passed, covering the new regressions, vector environments, and callbacks. No commits made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+Next I’ll check episode-boundary handling in training, especially time-limit truncations and return bootstrapping. These can silently change what the policy learns. I’ll also look for concrete numerical issues in the learned-reward path, while preserving your reward objective.
+
+=== AGENT
+I found two concrete follow-ups:
+
+- Both vector backends miss an episode ending when one agent terminates and another truncates on the same step.
+- The GAIL discriminator’s optional reward normalizer counts the first reward twice and mutates its return history even when updates are disabled.
+
+I’ll fix these with deterministic tests. I’ll leave broader time-limit bootstrapping changes out of this pass; those need a separate end-to-end check of terminal observations and value targets.
+
+=== AGENT
+The fixes pass the targeted checks, including real subprocess tests with and without shared memory.
+
+The broader check also passed: **114 tests**, covering vector environments, replay buffers, evaluation, callbacks, and GAIL training with and without actions. The discriminator-to-reward formula is unchanged; the normalizer now starts its return history at zero and leaves it untouched when updates are disabled.
+
+=== AGENT
+Implemented two more correctness fixes:
+
+- **Episode resets:** synchronous and asynchronous vector environments now reset correctly when agents finish through a mix of termination and truncation.
+- **GAIL reward normalization:** fixed first-reward double counting, prevented history mutation when updates are disabled, and handled changes in batch size.
+
+Added **32 regression cases**, including subprocess and shared-memory coverage. **114 tests passed**, including GAIL training smoke tests.
+
+The reward formula and critic weighting are unchanged. Time-limit bootstrapping remains the next substantial audit; it needs end-to-end validation of terminal observations and value targets. No commits made.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll trace how rewards and terminal data pass from the environment into the training buffer. I’ll look for dropped reward computations, stale metadata, or reset observations being mistaken for terminal observations, and keep any fixes focused and testable.
+
+=== AGENT
+I found a data-integrity issue that matters for simulators that reuse NumPy buffers: auto-reset can overwrite the terminal observation or info before it is saved. In the async backend, it can also overwrite the reward and done flags before they are sent to training. Separately, `Monitor` retains reward references, so buffer reuse can corrupt episode totals.
+
+I’ll snapshot data where it needs to outlive the environment call and add regression tests. This also fixes a prerequisite for trustworthy time-limit bootstrapping, without changing the reward or return formulas.
+
+=== AGENT
+The regression tests reproduced the corruption before the fix. They now pass across legacy and five-value step APIs, array and dictionary observations, termination and truncation, and all three vector-backend modes.
+
+The broader check passed too: **134 tests**. Observation and info snapshots are taken only at auto-reset boundaries; `Monitor` copies each reward as it records it. No reward weights or learning formulas changed.
+
+=== AGENT
+Fixed silent data corruption when simulators reuse NumPy buffers:
+
+- Auto-reset now preserves terminal observations and info before reset overwrites them.
+- Async workers also preserve terminal rewards and done flags.
+- `Monitor` snapshots rewards so reused arrays cannot corrupt episode totals.
+
+Added **20 regression cases**; the broader suite passed **134 tests**.
+
+Reward formulas and critic weighting are unchanged. Time-limit bootstrapping remains a separate audit. No commits made.

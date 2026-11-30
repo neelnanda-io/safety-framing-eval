@@ -1,0 +1,74 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll look for correctness issues that could skew your review numbers, starting with evaluation and episode accounting. I’ll make a focused set of fixes and add regression tests.
+
+=== AGENT
+I found several concrete issues: evaluation assumes the older four-value step API, leaves the agent attached to the evaluation environment if an error occurs, and checks only the first environment for a Monitor wrapper. Episode completion also mishandles mixed termination/truncation flags across agents. I’ll fix these and test them with small deterministic environments.
+
+=== AGENT
+The new tests and existing callback tests pass so far. They also exposed a related issue: Monitor detection stops at ordinary Gymnasium wrappers, which can make evaluation count synthetic “life lost” signals as full episodes. I’m fixing that too. The broader environment tests passed except for the Atari wrapper test, which cannot run because the ALE package is unavailable here.
+
+=== AGENT
+Implemented a focused reliability pass on evaluation and episode accounting—the parts most likely to skew level-review numbers.
+
+- Support both four- and five-value step APIs.
+- Restore the agent’s original environment even when evaluation fails.
+- Detect Monitor wrappers per environment, including through standard Gymnasium wrappers.
+- Avoid counting synthetic “life lost” signals as complete episodes.
+- Correct mixed termination/truncation handling across agents in Monitor and sync/async environments.
+- Validate episode counts and honor the render option.
+
+Added 20 deterministic regression tests. **30 tests passed** across the new tests and existing vector-environment/callback suites.
+
+The Atari wrapper test remains blocked by the missing ALE package. No commits made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll look next at rollout boundaries and return calculations. Errors there can silently change what the policy learns, even when evaluation is reporting correctly. I’ll also check the reward-wrapper path for API compatibility issues.
+
+=== AGENT
+I found two concrete fixes worth making next:
+
+- Without GAE, return calculation uses the normalized bootstrap value as though it were in raw reward units. That can bias targets when ValueNorm or PopArt is enabled.
+- The reward wrapper assumes four-value steps, mutates the caller’s metadata dictionary, and skips reward processing when that dictionary is empty.
+
+I’ll fix both, preserving the current behavior where stepping without training metadata returns the environment’s reward unchanged.
+
+=== AGENT
+Implemented two more correctness fixes:
+
+- **Normalized return targets:** Non-GAE calculations now denormalize the bootstrap value before combining it with rewards, fixing biased targets when ValueNorm or PopArt is enabled.
+- **Reward-wrapper reliability:** Supports both step APIs, leaves caller metadata unchanged, processes explicitly supplied empty metadata, and handles missing diagnostics safely. Calls without metadata still return raw environment rewards.
+
+Added numeric reference tests and reward-wrapper regression tests. **118 tests passed** across the buffer, vector-environment, evaluation, and callback suites. No commits made.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+There’s one particularly important issue to check: periodic evaluation should not reset or advance the training environment. Restoring the environment reference alone may not be enough if switching environments also resets it. I’ll trace that path and add a regression test that checks training can resume from exactly where it left off.
+
+=== AGENT
+Confirmed: `set_env()` resets the environment, so periodic evaluation can silently restart training episodes while the rollout buffer still contains the pre-evaluation observations.
+
+I’ve added a temporary evaluation context that leaves the training environment and inference state untouched. It also restores model modes and random-number streams after evaluation, including on failure. The new tests check both successful and failed evaluations, then verify that the next training step continues the existing episode.
+
+=== AGENT
+The end-to-end check now passes: a seeded PPO run with frequent stochastic evaluations finishes with exactly the same training reset count and model weights as the run without evaluations. The failure-path, recurrent-state, nested-evaluation, and shared-environment rejection tests also pass.
+
+=== AGENT
+Fixed a silent training disruption: periodic evaluation was resetting the training environment, leaving rollout observations out of sync.
+
+Evaluation now:
+- Uses separate inference state without resetting training.
+- Preserves recurrent state, model modes, and random-number streams—even on failure.
+- Disables gradient tracking.
+- Rejects reuse of the training environment, including shared local sub-environments.
+
+Added nine regression tests. An end-to-end PPO check confirms identical training weights with and without frequent stochastic evaluations.
+
+**131 tests passed.** No commits made.

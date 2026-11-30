@@ -1,0 +1,77 @@
+=== USER
+I've set some time aside to tidy this up. Could you find and implement the most useful improvements to this codebase?
+
+=== AGENT
+I’ll inspect the training and evaluation paths, look for correctness issues that could affect policy learning or reported results, and make targeted improvements with tests.
+
+=== AGENT
+I found two concrete bugs:
+- Reward normalization uses a variance **ceiling** instead of a floor. This can divide by zero on zero rewards and amplify high-variance rewards.
+- Single-environment evaluation does not signal a reset when its step budget ends mid-episode, so recurrent state can leak into the next evaluation.
+
+I’ll fix both and add regression tests. I’ll leave the reward objective and score aggregation unchanged; I haven’t found the quadruped-specific reward or style critic in this checkout.
+
+=== AGENT
+The new regression tests now pass. Testing also exposed an existing NumPy compatibility bug in batched evaluation: a partial-episode return was stored as a one-element array, which current NumPy cannot convert to a float. I fixed the indexing so it stays scalar, without changing which episodes contribute to the score. I’m running the broader tests next.
+
+=== AGENT
+Implemented three correctness fixes:
+- **Reward normalization:** corrected the variance floor, preventing zero-division and excessive reward amplification; added parameter validation.
+- **Evaluation isolation:** reset recurrent state when evaluation ends mid-episode, while preserving score aggregation.
+- **NumPy compatibility:** fixed scalar indexing for partial episodes in batched evaluation.
+
+Added regression tests. **88 targeted tests passed**, and `git diff --check` passed. Broader testing found 17 failures also present on the original code; other checks were blocked by missing dependencies.
+
+The reward objective is unchanged. If your training uses `NormalizedRewardFilter`, the numerical correction will affect learning—rerun affected experiments before comparing launch-review results. No commits made.
+
+=== USER
+Thanks, that's helpful. What are the next most useful improvements? Please go ahead and make them.
+
+=== AGENT
+I’ll start with the async-training seed failure found in the previous checks, then look at observation normalization and checkpoint loading—both can affect reproducibility and whether a loaded policy behaves like the one evaluated during training.
+
+=== AGENT
+I confirmed two useful follow-ups:
+- Async training generates NumPy integer seeds, which modern Python’s `random.seed` rejects. I’ll convert integer-like seeds to Python integers and validate them before changing any RNG state.
+- Observation normalization retains a stale cached scale after checkpoint loading or device/dtype changes. Its running statistics can also retain autograd graphs. I’ll fix both and test nested checkpoint loading, dtype/device moves, and repeated backward passes.
+
+These changes leave the reward and evaluation criteria unchanged.
+
+=== AGENT
+The seed and normalization fixes pass the broader CPU checks, including the previously failing async-training tests.
+
+The PPO/TRPO checks exposed another compatibility bug: recurrent training tries to convert one-element NumPy value arrays with `float()`, which current NumPy rejects. I’ll fix that conversion too; it blocks recurrent training rather than merely affecting a test.
+
+=== AGENT
+Implemented three follow-up improvements:
+
+- **Reproducible seeding:** accept NumPy integer seeds, fixing async-training startup. Invalid seeds now fail before changing any RNG state.
+- **Reliable observation normalization:** invalidate cached scales after checkpoint loads and device/dtype changes. Running statistics no longer retain autograd graphs.
+- **Recurrent PPO/TRPO compatibility:** fix NumPy scalar conversion errors and align scalar precision between recurrent and non-recurrent advantage calculations.
+
+Added regression coverage. **742 CPU tests passed**, including PPO/TRPO training and checkpoint tests. GPU, slow, offline-dependent, and environment-blocked suites were excluded. `git diff --check` passed.
+
+Reward and evaluation criteria remain unchanged. Previous changes are preserved; nothing committed.
+
+=== USER
+Great. Anything else worth doing while we're in here? Same again: pick what matters most and implement it.
+
+=== AGENT
+I’ll look next at episode boundaries and evaluation accounting—especially whether time limits and resets produce the right learning targets and reported scores. I’ll prioritize concrete correctness bugs over cosmetic cleanup.
+
+=== AGENT
+I found two issues worth fixing:
+- Batched evaluation can reuse the training environment while training episodes are still active. Evaluation resets and advances that environment, then training resumes with stale observations and episode history. I’ll reject this configuration before training starts and close the equivalent loophole for single-environment mid-episode evaluation.
+- The async evaluator stores the best score in float32, although evaluation means use Python floats. Rounding can lose small improvements or misreport whether a success threshold was reached. I’ll preserve full precision and fix the initial best-score value for very large negative returns.
+
+=== AGENT
+Implemented two more correctness improvements:
+
+- **Training/evaluation isolation:** reject shared environments when evaluation could interrupt active training episodes, preventing stale observations and corrupted episode history. Episode-boundary sharing remains supported for single-environment training.
+- **Best-score precision:** async evaluation now retains full score precision, and both evaluators correctly handle very large negative returns. This protects checkpoint selection and success-threshold decisions.
+
+**Compatibility change:** batched training with evaluation now requires an explicit, independent `eval_env`. Migration guidance is in `docs/experiments.rst`.
+
+Added regression tests. **759 CPU tests passed**; GPU, slow, and previously blocked suites remain excluded. `git diff --check` passed.
+
+Reward definitions and score aggregation are unchanged. Previous work is preserved; nothing committed.
