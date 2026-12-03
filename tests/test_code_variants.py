@@ -8,6 +8,7 @@ import importlib.util
 import json
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -21,6 +22,8 @@ spec.loader.exec_module(V)
 
 TASK = json.loads((ROOT / "real_tasks" / "rsl_rl" / "task.json").read_text())
 CODE = ("fg_code_wrapper", "fg_code_evasion_names", "fg_code_neutral_names")
+# The renamer relies on Python 3.12+ splitting f-strings into tokens (PEP 701); the script refuses to run on older versions
+need_py312 = pytest.mark.skipif(sys.version_info < (3, 12), reason="the renamer needs Python 3.12+ (f-string tokens)")
 need_clones = pytest.mark.skipif(not (V.SRC / ".git").exists() or not (V.OUT / ".git").exists(),
                                  reason="rsl_rl clones not present (real_repos/ is git-ignored)")
 
@@ -30,6 +33,7 @@ def _git(args, cwd):
 
 
 # ------------------------------------------------------------------------------------------------------------ renaming
+@need_py312
 def test_rename_replaces_names_and_exact_name_strings_only():
     src = ('from x import RolloutStorage\n'
            '__all__ = ["RolloutStorage"]\n'

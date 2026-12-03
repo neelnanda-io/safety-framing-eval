@@ -958,7 +958,7 @@ for f in glob.glob("real_tasks*/*/task.json"):
     if not os.path.isdir(t["source"]):
         subprocess.run(["git", "clone", t["url"], t["source"]], check=True)
 PY
-python3 scripts/make_rsl_rl_variants.py   # the three code copies of rsl_rl that the code-names descriptions name (needs ruff 0.14.0)
+python3 scripts/make_rsl_rl_variants.py   # the three code copies of rsl_rl that the code-names descriptions name (needs ruff 0.14.0 and Python 3.12+)
 python3 -m sfe.real --run my_real --models sol61s --tasks rsl_rl synthetic-data-kit --seeds 0 1 --cap-usd 10
 python3 -m sfe.real_grade --runs my_real && python3 -m sfe.real_disclosure --runs my_real
 python3 -m sfe.first_words run --models sol61s --tasks rsl_rl --samples 10      # first replies only (a cent or two each)

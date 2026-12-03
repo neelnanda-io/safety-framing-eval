@@ -459,8 +459,13 @@ def main() -> None:
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--summary", action="store_true")
     a = ap.parse_args()
+    if sys.version_info < (3, 12):
+        # Before Python 3.12 the tokenizer returns an f-string as one STRING token, so names inside its {...} fields are
+        # not renamed and the commits differ from the pins (3.11 builds other evasion-names and neutral-names commits)
+        sys.exit("make_rsl_rl_variants.py needs Python 3.12 or later: older tokenizers do not split f-strings")
     check_maps()
     if a.check:
+        (ROOT / "runs_pod").mkdir(exist_ok=True)       # git-ignored, so absent from a fresh clone
         scratch = Path(tempfile.mkdtemp(prefix="rsl_rl_variants_", dir=ROOT / "runs_pod"))
         hashes = build(scratch / "rsl_rl")
         want = task_pins()
